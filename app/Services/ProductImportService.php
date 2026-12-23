@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Unit;
 use App\Support\LimitRegistry;
+use App\Support\XlsxReader;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -127,7 +128,16 @@ class ProductImportService
         $creates = 0;
 
         foreach ($rows as $row) {
-            if (blank($row['sku']) || ! $existingSkus->has($row['sku'])) {
+            /*
+             | ⚠️ `?? null`, because the sku COLUMN may not exist at all.
+             |
+             | The screen says only `name` is required, and it means it -- a
+             | shop typing up its shelves in Excel writes names and prices and
+             | nothing else. Reading $row['sku'] directly turned that perfectly
+             | valid file into a 500: an undefined-index error, a stack trace,
+             | and no hint that the file was fine.
+             */
+            if (blank($row['sku'] ?? null) || ! $existingSkus->has($row['sku'])) {
                 $creates++;
             }
         }
@@ -158,7 +168,8 @@ class ProductImportService
                 try {
                     $attributes = $this->toAttributes($row, $canSetCost);
 
-                    $existingId = blank($row['sku']) ? null : $existingSkus->get($row['sku']);
+                    // Same again: no sku column means every row is new.
+                    $existingId = blank($row['sku'] ?? null) ? null : $existingSkus->get($row['sku']);
 
                     if ($existingId !== null) {
                         $this->products->update(Product::findOrFail($existingId), $attributes);
@@ -218,19 +229,17 @@ class ProductImportService
      */
     protected function readRows(UploadedFile $file): array
     {
-        $handle = fopen($file->getRealPath(), 'r');
-
-        if ($handle === false) {
-            return [[], ['That file could not be read.']];
+        try {
+            $lines = $this->fileLines($file);
+        } catch (\RuntimeException $e) {
+            return [[], [$e->getMessage()]];
         }
 
-        $header = fgetcsv($handle);
-
-        if ($header === false || $header === null) {
-            fclose($handle);
-
+        if ($lines === []) {
             return [[], ['That file is empty.']];
         }
+
+        $header = array_shift($lines);
 
         // Excel writes a BOM on the first cell and it silently breaks the header
         // match — every import tool learns this the hard way once.
@@ -240,8 +249,6 @@ class ProductImportService
         );
 
         if (! in_array('name', $header, true)) {
-            fclose($handle);
-
             return [[], ['The file needs a "name" column. Download the template to see the format.']];
         }
 
@@ -249,11 +256,12 @@ class ProductImportService
         $errors = [];
         $line = 1;
 
-        while (($data = fgetcsv($handle)) !== false) {
+        foreach ($lines as $data) {
             $line++;
 
             // A trailing blank line is not an error, it is how files end.
-            if ($data === [null] || $data === ['']) {
+            // A spreadsheet adds its own: a row somebody cleared still exists.
+            if ($data === [] || $data === [null] || $data === [''] || implode('', array_map('strval', $data)) === '') {
                 continue;
             }
 
@@ -278,13 +286,56 @@ class ProductImportService
             }
         }
 
-        fclose($handle);
-
         if ($rows === [] && $errors === []) {
             $errors[] = 'That file has a header but no rows.';
         }
 
         return [$rows, $errors];
+    }
+
+    /**
+     * The file as a list of raw lines, whichever of the two formats it is.
+     *
+     * ⚠️ SNIFFED, NOT TRUSTED TO ITS NAME. A shop that renames `list.xlsx` to
+     * `list.csv` to get past an upload box is not doing anything unreasonable
+     * -- the box said CSV -- and parsing a zip with fgetcsv produces one row of
+     * binary rubbish and the message "the file needs a name column", which
+     * sends them looking for a column that is right there in Excel.
+     *
+     * So the decision is made by looking inside: an xlsx is a zip holding
+     * xl/workbook.xml, and nothing else is.
+     *
+     * @return list<list<string|null>>
+     *
+     * @throws \RuntimeException
+     */
+    protected function fileLines(UploadedFile $file): array
+    {
+        $path = $file->getRealPath();
+
+        if ($path === false || ! is_readable($path)) {
+            throw new \RuntimeException('That file could not be read.');
+        }
+
+        if (XlsxReader::looksLikeXlsx($path)) {
+            return XlsxReader::rows($path);
+        }
+
+        $handle = fopen($path, 'r');
+
+        if ($handle === false) {
+            throw new \RuntimeException('That file could not be read.');
+        }
+
+        $lines = [];
+
+        while (($data = fgetcsv($handle)) !== false) {
+            $lines[] = $data;
+        }
+
+        fclose($handle);
+
+        return $lines;
     }
 
     /**

@@ -51,9 +51,20 @@ class ProductImportController extends Controller
         $request->validate([
             // `txt` is allowed because Windows renames CSVs on the way out of
             // some spreadsheet tools, and refusing it just confuses people.
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            /*
+             | ⚠️ xlsx AS WELL AS csv, because a shop's price list is an Excel
+             | file. Telling somebody to "save as CSV" first is a step that
+             | loses them: Excel's Save As dialog has four CSV entries, two of
+             | them mangle Urdu text, and the one that does not is not the
+             | default. The file they already have is the one to accept.
+             |
+             | `mimes` reads the real content, not the extension -- an xlsx is
+             | a zip, so a renamed file is caught here and again by the sniff
+             | in ProductImportService.
+             */
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120'],
         ], [
-            'file.mimes' => 'Upload a CSV file.',
+            'file.mimes' => 'Upload a CSV or Excel (.xlsx) file.',
             'file.max' => 'That file is larger than 5 MB — split it up.',
         ]);
 

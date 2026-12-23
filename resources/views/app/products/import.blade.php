@@ -29,14 +29,19 @@
         <div class="card p-5">
             <h3 class="font-semibold text-slate-900 dark:text-white">Import products</h3>
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Upload a CSV. A row whose SKU already exists <strong>updates</strong> that product instead of adding a
-                second one, so a corrected price list can simply be re-uploaded.
+                Upload a <strong>CSV or an Excel file (.xlsx)</strong>. A row whose SKU already exists
+                <strong>updates</strong> that product instead of adding a second one, so a corrected price list can
+                simply be re-uploaded.
             </p>
 
             <form method="POST" action="{{ route('app.products.import.store') }}" enctype="multipart/form-data" class="mt-4 space-y-3">
                 @csrf
 
-                <input type="file" name="file" accept=".csv,text/csv" required
+                {{-- The picker's filter follows the server, or a shop with an
+                     .xlsx sees it greyed out and concludes we cannot take it. --}}
+                <input type="file" name="file"
+                       accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                       required
                        class="input !py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-medium dark:file:bg-slate-700 dark:file:text-slate-200" />
 
                 @error('file')
