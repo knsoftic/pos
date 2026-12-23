@@ -5,10 +5,11 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Services\ProductImportService;
 use App\Support\PermissionRegistry;
+use App\Support\XlsxWriter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Bulk import and export of the catalogue (#150, #151).
@@ -28,43 +29,53 @@ class ProductImportController extends Controller
         ]);
     }
 
-    /** Download the catalogue (#151). */
-    public function export(Request $request): StreamedResponse
+    /**
+     * Download the catalogue as a workbook (#151).
+     *
+     * ⚠️ xlsx, not CSV, and the two are not interchangeable here. An export is
+     * meant to be edited and sent straight back, so it has to come back in the
+     * format the import takes. It also has to survive Urdu product names, and
+     * a CSV opened by double-clicking in Excel is read as the machine's ANSI
+     * codepage -- which turns those names into rubbish before the shop has
+     * typed anything.
+     */
+    public function export(Request $request): BinaryFileResponse
     {
         // Cost is a permission, in a file exactly as on a screen (#52).
         $includeCost = $request->user()->can(PermissionRegistry::PRODUCTS_VIEW_COST);
 
-        $filename = 'products-'.now()->format('Y-m-d').'.csv';
-
-        return $this->streamCsv($filename, $this->import->exportRows($includeCost));
+        return XlsxWriter::download(
+            'products-'.now()->format('Y-m-d').'.xlsx',
+            iterator_to_array($this->import->exportRows($includeCost), false),
+        );
     }
 
-    /** An empty file with the right headers, so nobody has to guess the format. */
-    public function template(): StreamedResponse
+    /** A sheet with the headers and one filled-in example row to copy. */
+    public function template(): BinaryFileResponse
     {
-        return $this->streamCsv('product-import-template.csv', $this->import->templateRows());
+        return XlsxWriter::download('product-import-example.xlsx', $this->import->templateRows());
     }
 
     /** Upload and apply (#150). */
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            // `txt` is allowed because Windows renames CSVs on the way out of
-            // some spreadsheet tools, and refusing it just confuses people.
             /*
-             | ⚠️ xlsx AS WELL AS csv, because a shop's price list is an Excel
-             | file. Telling somebody to "save as CSV" first is a step that
-             | loses them: Excel's Save As dialog has four CSV entries, two of
-             | them mangle Urdu text, and the one that does not is not the
-             | default. The file they already have is the one to accept.
+             | ⚠️ `extensions`, NOT `mimes`, and that difference is the bug.
              |
-             | `mimes` reads the real content, not the extension -- an xlsx is
-             | a zip, so a renamed file is caught here and again by the sniff
-             | in ProductImportService.
+             | `mimes:xlsx` asks PHP to guess the type from the bytes. An xlsx
+             | IS a zip, and fileinfo quite often answers `application/zip` --
+             | so a perfectly good Excel file from a real shop was refused with
+             | "Upload a CSV file", which reads as the software not working.
+             |
+             | `extensions` checks the name, and the CONTENT is then checked
+             | where it can actually be judged: ProductImportService opens the
+             | zip and looks for xl/workbook.xml. A file that is not a workbook
+             | fails there with a sentence that says so.
              */
-            'file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120'],
+            'file' => ['required', 'file', 'extensions:xlsx,csv,txt', 'max:5120'],
         ], [
-            'file.mimes' => 'Upload a CSV or Excel (.xlsx) file.',
+            'file.extensions' => 'Upload an Excel file (.xlsx). A .csv still works if you have one.',
             'file.max' => 'That file is larger than 5 MB — split it up.',
         ]);
 
@@ -91,22 +102,4 @@ class ProductImportController extends Controller
     /**
      * @param  iterable<int, list<string>>  $rows
      */
-    protected function streamCsv(string $filename, iterable $rows): StreamedResponse
-    {
-        return response()->streamDownload(function () use ($rows): void {
-            $handle = fopen('php://output', 'w');
-
-            // Excel reads a plain UTF-8 CSV as Latin-1 and mangles every
-            // accented character; the BOM is what tells it otherwise.
-            fwrite($handle, "\u{FEFF}");
-
-            foreach ($rows as $row) {
-                fputcsv($handle, $row);
-            }
-
-            fclose($handle);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
-    }
 }

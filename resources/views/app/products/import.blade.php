@@ -29,7 +29,7 @@
         <div class="card p-5">
             <h3 class="font-semibold text-slate-900 dark:text-white">Import products</h3>
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Upload a <strong>CSV or an Excel file (.xlsx)</strong>. A row whose SKU already exists
+                Upload an <strong>Excel file (.xlsx)</strong>. A row whose SKU already exists
                 <strong>updates</strong> that product instead of adding a second one, so a corrected price list can
                 simply be re-uploaded.
             </p>
@@ -40,7 +40,7 @@
                 {{-- The picker's filter follows the server, or a shop with an
                      .xlsx sees it greyed out and concludes we cannot take it. --}}
                 <input type="file" name="file"
-                       accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                       accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
                        required
                        class="input !py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-medium dark:file:bg-slate-700 dark:file:text-slate-200" />
 
@@ -65,8 +65,11 @@
                     are not — an invented unit of measure is a data error, so create those first.
                 </p>
 
-                <a href="{{ route('app.products.import.template') }}" class="btn btn-ghost mt-3 !px-0 text-brand-600 dark:text-brand-400">
-                    <x-icon name="arrow-right" class="h-4 w-4" /> Download the template
+                {{-- An EXAMPLE, not a bare header row: a sheet with the columns
+                     and one product already filled in is a thing to copy, where
+                     an empty grid is still a thing to work out. --}}
+                <a href="{{ route('app.products.import.template') }}" class="btn btn-secondary mt-4 w-full">
+                    <x-icon name="archive" class="h-4 w-4" /> Download example sheet (.xlsx)
                 </a>
             </div>
         </div>
@@ -75,8 +78,8 @@
         <div class="card p-5">
             <h3 class="font-semibold text-slate-900 dark:text-white">Export products</h3>
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                The whole catalogue as CSV — the same columns the import reads, so an export can be edited and sent
-                straight back.
+                The whole catalogue as an Excel file — the same columns the import reads, so an export can be
+                edited and sent straight back.
             </p>
 
             @cannot(\App\Support\PermissionRegistry::PRODUCTS_VIEW_COST)
@@ -86,7 +89,7 @@
             @endcannot
 
             <a href="{{ route('app.products.export') }}" class="btn btn-secondary mt-4 w-full">
-                <x-icon name="archive" class="h-4 w-4" /> Download CSV
+                <x-icon name="archive" class="h-4 w-4" /> Download Excel (.xlsx)
             </a>
         </div>
     </div>

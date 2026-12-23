@@ -14,6 +14,7 @@ use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\OrganizationProvisioner;
+use App\Services\ProductImportService;
 use App\Services\ProductService;
 use App\Support\BranchContext;
 use App\Support\Ean13;
@@ -21,6 +22,7 @@ use App\Support\FeatureRegistry;
 use App\Support\LimitRegistry;
 use App\Support\PermissionRegistry;
 use App\Support\TenantContext;
+use App\Support\XlsxReader;
 use Database\Seeders\FeatureSeeder;
 use Database\Seeders\LimitSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -628,16 +630,17 @@ class CatalogToolsTest extends TestCase
             'sku' => 'COLA-500', 'cost_price' => 45, 'selling_price' => 70,
         ]);
 
-        $response = $this->actingAs($this->owner)->get(route('app.products.export'));
+        $rows = $this->downloadedSheet(route('app.products.export'));
 
-        $response->assertOk();
-        $response->assertHeader('content-type', 'text/csv; charset=UTF-8');
-
-        $csv = $response->streamedContent();
-
-        $this->assertStringContainsString('Cola 500ml', $csv);
-        $this->assertStringContainsString('COLA-500', $csv);
-        $this->assertStringContainsString('cost_price', $csv);
+        /*
+         | ⚠️ Read BACK through XlsxReader rather than grepped as a string. A
+         | zip of XML contains the words whether or not the workbook is valid,
+         | so a substring check would pass on a file Excel refuses to open.
+         | Parsing it proves the shop can actually use what we sent.
+         */
+        $this->assertSame(ProductImportService::COLUMNS, $rows[0]);
+        $this->assertContains('Cola 500ml', $rows[1]);
+        $this->assertContains('COLA-500', $rows[1]);
     }
 
     public function test_the_export_hides_cost_from_someone_who_may_not_see_it(): void
@@ -656,11 +659,12 @@ class CatalogToolsTest extends TestCase
 
         $exporter = User::factory()->for($this->business)->create(['role_id' => $role->id]);
 
-        $csv = $this->actingAs($exporter)->get(route('app.products.export'))->streamedContent();
+        $rows = $this->downloadedSheet(route('app.products.export'), $exporter);
 
-        $this->assertStringContainsString('Cola 500ml', $csv);
-        $this->assertStringNotContainsString('cost_price', $csv,
+        $this->assertContains('Cola 500ml', $rows[1]);
+        $this->assertNotContains('cost_price', $rows[0],
             'An export is the easiest possible way to walk out with margins.');
+        $this->assertNotContains('45.0000', $rows[1]);
     }
 
     public function test_importing_is_plan_gated_and_exporting_is_permission_gated(): void
@@ -683,9 +687,59 @@ class CatalogToolsTest extends TestCase
     {
         $this->setUpBusiness();
 
-        $csv = $this->actingAs($this->owner)->get(route('app.products.import.template'))->streamedContent();
+        $rows = $this->downloadedSheet(route('app.products.import.template'));
 
-        $this->assertStringContainsString('name,sku,barcode', $csv);
-        $this->assertStringContainsString('Cola 500ml', $csv);
+        $this->assertSame(ProductImportService::COLUMNS, $rows[0]);
+
+        // An EXAMPLE, not a bare header: a filled-in row is a thing to copy,
+        // where an empty grid is still a thing to work out.
+        $this->assertContains('Cola 500ml', $rows[1]);
+    }
+
+    public function test_the_example_sheet_can_be_sent_straight_back(): void
+    {
+        /*
+         | The round trip is the only promise that matters on this screen: a
+         | shop downloads the example, types its shelves under it, and uploads
+         | the same file. If our own template cannot be imported, nothing else
+         | about the format is worth checking.
+         */
+        $this->setUpBusiness();
+
+        $download = $this->actingAs($this->owner)->get(route('app.products.import.template'));
+
+        // Copied aside because the response deletes its temp file after send.
+        $path = tempnam(sys_get_temp_dir(), 'tpl').'.xlsx';
+        copy($download->baseResponse->getFile()->getPathname(), $path);
+
+        $this->actingAs($this->owner)
+            ->post(route('app.products.import.store'), [
+                'file' => new UploadedFile($path, 'product-import-example.xlsx', null, null, true),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('Cola 500ml', Product::query()->firstOrFail()->name);
+    }
+
+    /**
+     * Download a workbook and parse it back into rows.
+     *
+     * @return list<list<string>>
+     */
+    protected function downloadedSheet(string $url, ?User $as = null): array
+    {
+        $response = $this->actingAs($as ?? $this->owner)->get($url);
+
+        $response->assertOk();
+        $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        /*
+         | ⚠️ The FILE, not getContent(). A BinaryFileResponse streams from
+         | disk and holds no body, so getContent() hands back an empty string
+         | -- and the failure that produces ("no readable sheet") points at the
+         | parser rather than at the test doing the wrong thing.
+         */
+        return XlsxReader::rows($response->baseResponse->getFile()->getPathname());
     }
 }
