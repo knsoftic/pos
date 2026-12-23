@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Catalog;
 
+use App\Enums\StockMovementType;
 use App\Models\Product;
+use App\Models\StockMovement;
 use App\Services\ProductImportService;
 use App\Support\XlsxReader;
 use Illuminate\Http\UploadedFile;
@@ -74,6 +76,130 @@ class ExcelImportTest extends CatalogTest
 
         $this->assertSame(['Sugar 1kg', 'SUG-1KG', '', '285'], $rows[1]);
         $this->assertSame('285', $rows[1][3], 'The price must stay in the price column.');
+    }
+
+    public function test_it_reads_a_workbook_that_uses_a_namespace_prefix(): void
+    {
+        /*
+         | ⚠️ A REAL FILE FROM A REAL SHOP BROKE ON THIS, and it broke quietly.
+         |
+         | These two are the same document to any XML parser:
+         |
+         |     <worksheet xmlns="...main">      <sheetData><row>
+         |     <x:worksheet xmlns:x="...main">  <x:sheetData><x:row>
+         |
+         | Excel writes the first; ClosedXML and several Python and .NET
+         | writers write the second. SimpleXML's plain ->sheetData only ever
+         | finds the first, so a prefixed workbook came back EMPTY -- no error,
+         | no rows, just "that file has a header but no rows" about a file with
+         | fifty products plainly visible in Excel.
+         |
+         | ⚠️ And the second half, which survived the first fix: after
+         | children(NS) the element sits IN that namespace, so $cell['r'] looks
+         | for `r` in it -- but `r` and `t` carry no namespace at all. Every
+         | cell then reported column 0 and overwrote the last, leaving one
+         | value per row. Fifty products became one column of leftovers.
+         */
+        $path = $this->prefixedWorkbook([
+            ['name', 'sku', 'selling_price'],
+            ['Basmati Rice 1 kg', 'GROC-001', '320'],
+            ['Wheat Flour 5 kg', 'GROC-003', '720'],
+        ]);
+
+        $this->assertSame([
+            ['name', 'sku', 'selling_price'],
+            ['Basmati Rice 1 kg', 'GROC-001', '320'],
+            ['Wheat Flour 5 kg', 'GROC-003', '720'],
+        ], XlsxReader::rows($path));
+    }
+
+    public function test_a_supplier_sheet_with_its_own_column_names_still_imports(): void
+    {
+        /*
+         | A price list comes from a supplier, an old POS or an accountant's
+         | template. It says product_name, purchase_price, reorder_level --
+         | each unmistakable, none of them our spelling. Refusing the file over
+         | the word choice shows "The file needs a name column" to somebody
+         | looking straight at a column of product names.
+         */
+        $this->setUpBusiness();
+
+        $path = $this->prefixedWorkbook([
+            ['sku', 'barcode', 'product_name', 'category', 'unit', 'purchase_price', 'selling_price', 'stock_quantity', 'reorder_level'],
+            ['GROC-001', '2000000000015', 'Basmati Rice 1 kg', 'Rice & Flour', 'Pack', '280', '320', '22', '10'],
+        ]);
+
+        $this->actingAs($this->owner)
+            ->post(route('app.products.import.store'), [
+                'file' => new UploadedFile($path, 'supplier-list.xlsx', null, null, true),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $product = Product::query()->where('sku', 'GROC-001')->firstOrFail();
+
+        $this->assertSame('Basmati Rice 1 kg', $product->name);
+        $this->assertSame('320.00', (string) $product->selling_price);
+        $this->assertSame('280.0000', (string) $product->cost_price);
+        $this->assertSame('10.0000', (string) $product->alert_quantity);
+        $this->assertSame('Rice & Flour', $product->category?->name);
+    }
+
+    public function test_a_stock_column_arrives_as_a_real_opening_movement(): void
+    {
+        // ⚠️ Not a number written onto `stocks`. The quantity has to have a
+        // ledger line behind it, or pos:check-integrity is right to complain.
+        $this->setUpBusiness();
+
+        $path = $this->prefixedWorkbook([
+            ['product_name', 'sku', 'selling_price', 'stock_quantity'],
+            ['Basmati Rice 1 kg', 'GROC-001', '320', '22'],
+        ]);
+
+        $this->actingAs($this->owner)->post(route('app.products.import.store'), [
+            'file' => new UploadedFile($path, 'list.xlsx', null, null, true),
+        ])->assertRedirect();
+
+        $product = Product::query()->where('sku', 'GROC-001')->firstOrFail();
+
+        $this->assertDatabaseHas('stock_movements', [
+            'product_id' => $product->id,
+            'type' => StockMovementType::Opening->value,
+            'quantity' => 22,
+        ]);
+    }
+
+    public function test_re_uploading_does_not_re_stock_the_shop(): void
+    {
+        /*
+         | ⚠️ The dangerous one. Correcting a price and sending the sheet back
+         | is the ordinary way to use this screen -- and if the stock column
+         | were applied again, every re-upload would quietly add the whole
+         | shelf a second time. Stock changes after day one are adjustments,
+         | which carry a reason.
+         */
+        $this->setUpBusiness();
+
+        $rows = [
+            ['product_name', 'sku', 'selling_price', 'stock_quantity'],
+            ['Basmati Rice 1 kg', 'GROC-001', '320', '22'],
+        ];
+
+        $this->actingAs($this->owner)->post(route('app.products.import.store'), [
+            'file' => new UploadedFile($this->prefixedWorkbook($rows), 'a.xlsx', null, null, true),
+        ])->assertRedirect();
+
+        $rows[1][2] = '340';
+
+        $this->actingAs($this->owner)->post(route('app.products.import.store'), [
+            'file' => new UploadedFile($this->prefixedWorkbook($rows), 'b.xlsx', null, null, true),
+        ])->assertRedirect();
+
+        $product = Product::query()->where('sku', 'GROC-001')->firstOrFail();
+
+        $this->assertSame('340.00', (string) $product->selling_price, 'The price correction landed.');
+        $this->assertSame(1, StockMovement::query()->where('product_id', $product->id)->count(),
+            'The shelf was counted in once, not twice.');
     }
 
     public function test_a_cell_with_mixed_formatting_comes_back_whole(): void
@@ -350,6 +476,70 @@ class ExcelImportTest extends CatalogTest
         }
 
         return $this->zip($parts);
+    }
+
+    /**
+     * A workbook written with an `x:` namespace prefix, as several real
+     * generators do — and as the shop's own file that exposed this did.
+     *
+     * @param  list<list<string>>  $rows
+     */
+    protected function prefixedWorkbook(array $rows): string
+    {
+        $sheet = '';
+        $line = 0;
+
+        foreach ($rows as $row) {
+            $line++;
+            $cells = '';
+
+            foreach ($row as $index => $value) {
+                if ($value === '') {
+                    continue;
+                }
+
+                $cells .= '<x:c r="'.$this->letter($index).$line.'" s="2" t="str"><x:v>'
+                    .htmlspecialchars($value, ENT_XML1).'</x:v></x:c>';
+            }
+
+            $sheet .= '<x:row r="'.$line.'" ht="14" customHeight="1">'.$cells.'</x:row>';
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'pfx').'.xlsx';
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="utf-8"?>'
+            .'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            .'<Default Extension="xml" ContentType="application/xml"/>'
+            .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            .'</Types>');
+
+        $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="utf-8"?>'
+            .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            .'</Relationships>');
+
+        // Note the prefix, and r: declared on the sheet element rather than
+        // at the root — exactly how the file that broke this was written.
+        $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="utf-8"?>'
+            .'<x:workbook xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            .'<x:sheets><x:sheet name="Products" sheetId="1" r:id="R1" '
+            .'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/>'
+            .'</x:sheets></x:workbook>');
+
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="utf-8"?>'
+            .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            .'<Relationship Id="R1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet1.xml"/>'
+            .'</Relationships>');
+
+        $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="utf-8"?>'
+            .'<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            .'<x:sheetData>'.$sheet.'</x:sheetData></x:worksheet>');
+
+        $zip->close();
+
+        return $path;
     }
 
     /** A sheet whose only cell is split into formatting runs. */

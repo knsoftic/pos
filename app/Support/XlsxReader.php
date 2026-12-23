@@ -48,6 +48,29 @@ final class XlsxReader
     private const MAX_CELLS = 2_000_000;
 
     /**
+     * ⚠️ THE NAMESPACE, AND WHY EVERY LOOKUP GOES THROUGH IT.
+     *
+     * Both of these are valid OOXML and mean exactly the same thing:
+     *
+     *     <worksheet xmlns="…/spreadsheetml/2006/main">   <sheetData><row>
+     *     <x:worksheet xmlns:x="…/spreadsheetml/2006/main">   <x:sheetData><x:row>
+     *
+     * Excel writes the first. Plenty of generators -- ClosedXML, several Python
+     * and .NET writers, whatever produced the file that exposed this -- write
+     * the second. SimpleXML's plain `->sheetData` only ever finds the first, so
+     * a reader written against Excel's output reads a prefixed workbook as
+     * EMPTY: no error, no rows, "that file has a header but no rows".
+     *
+     * Asking for children by namespace URI finds either, because the prefix is
+     * just a local nickname for this string.
+     */
+    private const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+
+    private const NS_PACKAGE_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+
+    private const NS_DOC_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+    /**
      * The first worksheet, as a list of rows of strings.
      *
      * @return list<list<string>>
@@ -109,16 +132,16 @@ final class XlsxReader
             return 'xl/worksheets/sheet1.xml';
         }
 
-        $book = self::xml($workbook);
-        $sheet = $book->sheets->sheet[0] ?? null;
+        $book = self::xml($workbook)->children(self::NS);
+        $sheet = $book->sheets->children(self::NS)->sheet[0] ?? null;
 
         if ($sheet === null) {
             return 'xl/worksheets/sheet1.xml';
         }
 
-        $id = (string) $sheet->attributes('r', true)->id;
+        $id = (string) ($sheet->attributes(self::NS_DOC_REL)->id ?? '');
 
-        foreach (self::xml($rels)->Relationship as $relationship) {
+        foreach (self::xml($rels)->children(self::NS_PACKAGE_REL)->Relationship as $relationship) {
             if ((string) $relationship['Id'] !== $id) {
                 continue;
             }
@@ -146,13 +169,18 @@ final class XlsxReader
 
         $strings = [];
 
-        foreach (self::xml($xml)->si as $item) {
+        foreach (self::xml($xml)->children(self::NS)->si as $item) {
             // A single <t>, or several when the cell has mixed formatting —
             // "Surf **Excel** 1kg" arrives as three runs and must come back as
             // one string, not as "Surf".
-            $strings[] = isset($item->t) && count($item->r) === 0
-                ? (string) $item->t
-                : implode('', array_map(fn ($run) => (string) $run->t, iterator_to_array($item->r, false)));
+            $parts = $item->children(self::NS);
+
+            $strings[] = isset($parts->t) && count($parts->r) === 0
+                ? (string) $parts->t
+                : implode('', array_map(
+                    fn ($run) => (string) $run->children(self::NS)->t,
+                    iterator_to_array($parts->r, false),
+                ));
         }
 
         return $strings;
@@ -164,19 +192,30 @@ final class XlsxReader
      */
     private static function parseSheet(string $xml, array $shared): array
     {
-        $sheet = self::xml($xml);
+        $sheet = self::xml($xml)->children(self::NS);
         $rows = [];
         $cells = 0;
 
-        foreach ($sheet->sheetData->row as $row) {
+        foreach ($sheet->sheetData->children(self::NS)->row as $row) {
             $values = [];
 
-            foreach ($row->c as $cell) {
+            foreach ($row->children(self::NS)->c as $cell) {
                 if (++$cells > self::MAX_CELLS) {
                     throw new \RuntimeException('That workbook is too large to import.');
                 }
 
-                $index = self::columnIndex((string) $cell['r']);
+                /*
+                 | ⚠️ `attributes()`, not `$cell['r']`.
+                 |
+                 | After children(NS) the element's current namespace IS that
+                 | URI, and $cell['r'] then looks for an attribute in it. But
+                 | `r` and `t` carry no namespace at all, so the lookup finds
+                 | nothing and every cell reports column 0 -- each one
+                 | overwriting the last, leaving a single value per row. The
+                 | file parses, the rows are counted, and the catalogue comes
+                 | out as one column of whatever happened to be last.
+                 */
+                $index = self::columnIndex((string) ($cell->attributes()['r'] ?? ''));
                 $values[$index] = self::cellValue($cell, $shared);
             }
 
@@ -205,23 +244,27 @@ final class XlsxReader
     /** @param list<string> $shared */
     private static function cellValue(SimpleXMLElement $cell, array $shared): string
     {
-        $type = (string) ($cell['t'] ?? '');
+        $type = (string) ($cell->attributes()['t'] ?? '');
+        $parts = $cell->children(self::NS);
 
         return match ($type) {
             // Shared string: the cell holds an index into the table.
-            's' => $shared[(int) $cell->v] ?? '',
+            's' => $shared[(int) $parts->v] ?? '',
             // Inline string: the text is right here. This is what we write.
-            'inlineStr' => isset($cell->is->t) && count($cell->is->r) === 0
-                ? (string) $cell->is->t
-                : implode('', array_map(fn ($run) => (string) $run->t, iterator_to_array($cell->is->r ?? [], false))),
+            'inlineStr' => isset($parts->is->children(self::NS)->t) && count($parts->is->children(self::NS)->r) === 0
+                ? (string) $parts->is->children(self::NS)->t
+                : implode('', array_map(
+                    fn ($run) => (string) $run->children(self::NS)->t,
+                    iterator_to_array($parts->is->children(self::NS)->r ?? [], false),
+                )),
             // A formula's cached text result.
-            'str' => (string) $cell->v,
+            'str' => (string) $parts->v,
             // TRUE/FALSE land as 1/0; the import reads those for its flags.
-            'b' => ((string) $cell->v) === '1' ? '1' : '0',
+            'b' => ((string) $parts->v) === '1' ? '1' : '0',
             // An error cell (#DIV/0!) is not a value. Empty beats a label that
             // would be imported as a product name.
             'e' => '',
-            default => (string) ($cell->v ?? ''),
+            default => (string) ($parts->v ?? ''),
         };
     }
 

@@ -12,6 +12,7 @@ use App\Models\Plan;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\Subscription;
+use App\Models\Unit;
 use App\Models\User;
 use App\Services\OrganizationProvisioner;
 use App\Services\ProductImportService;
@@ -564,16 +565,45 @@ class CatalogToolsTest extends TestCase
     {
         $this->setUpBusiness();
 
+        /*
+         | ⚠️ The bad row used to be an unknown UNIT. It no longer is: a unit
+         | the shop names in its own sheet is now created, because stopping a
+         | fifty-row catalogue at line 2 over the word "Pack" sent people
+         | round the houses one unit at a time.
+         |
+         | A variable product is a genuine refusal and still is — its variants
+         | need setting up by hand, and there is no column that could say so.
+         */
         $this->actingAs($this->owner)->post(route('app.products.import.store'), [
             'file' => $this->csv(
-                "name,sku,selling_price,unit\n".
-                "Good One,GOOD-1,50,\n".
-                "Bad One,BAD-1,50,nonexistent-unit\n"
+                "name,sku,selling_price,type\n".
+                "Good One,GOOD-1,50,standard\n".
+                "Bad One,BAD-1,50,variable\n"
             ),
         ])->assertRedirect();
 
         $this->assertSame(0, Product::query()->count(),
             'A half-imported catalogue is harder to fix than one that never imported.');
+    }
+
+    public function test_a_unit_the_sheet_names_is_created_as_a_base_unit(): void
+    {
+        // "Pack" is a unit. The shop wrote it; we are not inventing anything.
+        $this->setUpBusiness();
+
+        $this->actingAs($this->owner)->post(route('app.products.import.store'), [
+            'file' => $this->csv("name,sku,selling_price,unit\nRice 5kg,RICE-5,720,Bag\n"),
+        ])->assertRedirect();
+
+        $unit = Unit::query()->where('name', 'Bag')->firstOrFail();
+
+        // A bare word says what the thing is counted in and nothing about
+        // converting between measures, so: base unit, factor 1, whole numbers.
+        $this->assertNull($unit->base_unit_id);
+        $this->assertSame(1.0, (float) $unit->conversion_factor);
+        $this->assertFalse($unit->allows_decimals);
+
+        $this->assertSame($unit->id, Product::query()->firstOrFail()->unit_id);
     }
 
     public function test_a_row_without_a_name_is_reported_with_its_line_number(): void

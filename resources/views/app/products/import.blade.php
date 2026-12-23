@@ -61,8 +61,9 @@
                     @endforeach
                 </div>
                 <p class="mt-3 text-xs text-slate-400">
-                    Only <code>name</code> is required. Categories and brands are created if they do not exist; units
-                    are not — an invented unit of measure is a data error, so create those first.
+                    Only <code>name</code> is required. Categories, brands and units are created if they do not
+                    exist. Other spellings are understood too — <code>product_name</code>, <code>purchase_price</code>,
+                    <code>reorder_level</code>, <code>stock_quantity</code> all land in the right place.
                 </p>
 
                 {{-- An EXAMPLE, not a bare header row: a sheet with the columns

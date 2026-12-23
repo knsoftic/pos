@@ -36,8 +36,66 @@ class ProductImportService
     /** The columns an import understands. Anything else in the file is ignored. */
     public const COLUMNS = [
         'name', 'sku', 'barcode', 'type', 'category', 'brand', 'unit',
-        'cost_price', 'selling_price', 'tax_rate', 'alert_quantity',
-        'track_inventory', 'is_active', 'description',
+        'cost_price', 'selling_price', 'tax_rate', 'opening_stock',
+        'alert_quantity', 'track_inventory', 'is_active', 'description',
+    ];
+
+    /**
+     * Other people's names for the same column.
+     *
+     * ⚠️ WHY THIS IS NOT BEING SLOPPY. A shop's price list comes from its
+     * supplier, its old POS, or an accountant's template, and it says
+     * `product_name`, `purchase_price`, `reorder_level`. Every one of those is
+     * unmistakable -- there is no second thing `purchase_price` could mean --
+     * and refusing the file over the word choice produces "The file needs a
+     * name column" in front of somebody who is looking straight at a column of
+     * product names. They conclude the import is broken, and from where they
+     * sit that is a fair reading.
+     *
+     * The list stays small and obvious on purpose. A guess that is merely
+     * plausible would file the wrong number in the wrong column silently,
+     * which is far worse than refusing the file.
+     *
+     * @var array<string, string>
+     */
+    public const ALIASES = [
+        'product_name' => 'name',
+        'product' => 'name',
+        'item' => 'name',
+        'item_name' => 'name',
+        'title' => 'name',
+
+        'code' => 'sku',
+        'item_code' => 'sku',
+        'product_code' => 'sku',
+
+        'ean' => 'barcode',
+        'upc' => 'barcode',
+
+        'purchase_price' => 'cost_price',
+        'buying_price' => 'cost_price',
+        'cost' => 'cost_price',
+        'buy_price' => 'cost_price',
+
+        'sale_price' => 'selling_price',
+        'retail_price' => 'selling_price',
+        'mrp' => 'selling_price',
+        'price' => 'selling_price',
+        'sell_price' => 'selling_price',
+
+        'stock' => 'opening_stock',
+        'stock_quantity' => 'opening_stock',
+        'quantity' => 'opening_stock',
+        'qty' => 'opening_stock',
+        'opening_qty' => 'opening_stock',
+
+        'reorder_level' => 'alert_quantity',
+        'min_stock' => 'alert_quantity',
+        'minimum_stock' => 'alert_quantity',
+        'low_stock' => 'alert_quantity',
+
+        'tax' => 'tax_rate',
+        'vat' => 'tax_rate',
     ];
 
     public function __construct(
@@ -100,7 +158,7 @@ class ProductImportService
             self::COLUMNS,
             [
                 'Cola 500ml', 'COLA-500', '2001234567893', 'standard', 'Drinks', 'Acme', 'pc',
-                '45.50', '70.00', '', '12', 'yes', 'yes', 'Chilled 500ml bottle',
+                '45.50', '70.00', '', '24', '12', 'yes', 'yes', 'Chilled 500ml bottle',
             ],
         ];
     }
@@ -244,7 +302,15 @@ class ProductImportService
         // Excel writes a BOM on the first cell and it silently breaks the header
         // match — every import tool learns this the hard way once.
         $header = array_map(
-            fn ($column) => Str::of((string) $column)->replace("\u{FEFF}", '')->trim()->lower()->replace(' ', '_')->toString(),
+            function ($column): string {
+                $name = Str::of((string) $column)
+                    ->replace("\u{FEFF}", '')
+                    ->trim()->lower()
+                    ->replace([' ', '-'], '_')
+                    ->toString();
+
+                return self::ALIASES[$name] ?? $name;
+            },
             $header,
         );
 
@@ -365,6 +431,18 @@ class ProductImportService
             'description' => $row['description'] ?? null,
             'selling_price' => $this->number($row['selling_price'] ?? 0) ?? 0,
             'tax_rate' => $this->number($row['tax_rate'] ?? null),
+            /*
+             | What is on the shelf today. ProductService files it as an
+             | Opening movement in the same transaction, so the quantity has a
+             | ledger line behind it exactly as a hand-entered one does -- a
+             | number written straight onto `stocks` would make
+             | pos:check-integrity right to complain.
+             |
+             | Ignored on an UPDATE: re-uploading a corrected price list must
+             | not silently re-stock the shop. Changing a balance later is an
+             | adjustment, which carries a reason.
+             */
+            'opening_stock' => $this->number($row['opening_stock'] ?? null) ?? 0,
             'alert_quantity' => $this->number($row['alert_quantity'] ?? null),
             'track_inventory' => $this->boolean($row['track_inventory'] ?? 'yes', true),
             'is_active' => $this->boolean($row['is_active'] ?? 'yes', true),
@@ -430,7 +508,30 @@ class ProductImportService
         return $brand->id;
     }
 
-    /** Units are NOT auto-created: an invented unit of measure is a data error. */
+    /**
+     * Find the unit, and create it if the shop has named a new one.
+     *
+     * ⚠️ THIS USED TO REFUSE, on the reasoning that "an invented unit of
+     * measure is a data error". The reasoning was sound and the behaviour was
+     * still wrong, because WE are not the ones inventing it — the shop wrote
+     * `Pack` in its own spreadsheet, and Pack is a unit.
+     *
+     * What refusing actually produced: a fifty-row catalogue stopped dead at
+     | line 2 with "there is no unit called Pack — create it first". The shop
+     * creates Pack, re-uploads, and is stopped at line 9 by Bag. Then Bottle.
+     * Then Dozen. An afternoon of round trips to arrive exactly where this
+     * gets them in one upload.
+     *
+     * The new unit is a BASE unit: factor 1, no parent, whole numbers only.
+     * That is the honest reading of a bare word in a spreadsheet — it says
+     * what the thing is counted in, and nothing about converting between
+     * measures. A shop that needs `Dozen = 12 × Piece` sets that up on the
+     * Units screen, where the question can actually be asked.
+     *
+     * Decimals stay OFF by default: half a Bag is more often a typo than an
+     * intention, and switching it on later costs one click, where discovering
+     * that stock has been drifting in fractions costs a stock count.
+     */
     protected function findUnit(?string $shortName): ?int
     {
         if (blank($shortName)) {
@@ -442,7 +543,20 @@ class ProductImportService
             ->orWhere('name', $shortName)
             ->first();
 
-        abort_if($unit === null, 422, "there is no unit called \"{$shortName}\" — create it first.");
+        if ($unit !== null) {
+            return $unit->id;
+        }
+
+        $unit = new Unit([
+            'name' => $shortName,
+            // The short name is what a receipt prints, so it has to fit.
+            'short_name' => Str::limit($shortName, 8, ''),
+            'base_unit_id' => null,
+            'conversion_factor' => 1,
+            'allows_decimals' => false,
+            'is_active' => true,
+        ]);
+        $unit->save();
 
         return $unit->id;
     }
