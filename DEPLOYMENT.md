@@ -477,8 +477,14 @@ ke liye bahar ho jayenge.
 | Period | **Har 1 minute** |
 
 ```bash
-cd /www/wwwroot/pos.knbazaar.com && /www/server/php/82/bin/php artisan schedule:run >> /dev/null 2>&1
+su -s /bin/sh www -c 'cd /www/wwwroot/pos.knbazaar.com && /www/server/php/82/bin/php artisan schedule:run >> /dev/null 2>&1'
 ```
+
+⚠️ **`su ... www` zaroori hai.** aaPanel ka cron **root** ban kar chalta hai,
+aur site `www` ban kar. Root wala cron aadhi raat ko din ki log file pehle bana
+de to wo root ki hoti hai — phir site us mein likh nahi sakti aur har page 500
+deta hai, bina kisi wazeh wajah ke. `deploy.sh` isi liye aakhir mein `chown`
+karta hai.
 
 Yehi aik line sab kuch chalati hai: subscription reconciliation, purane held
 sales ka khatma, raat 01:00 ka backup, 02:00 ka integrity sweep, haftawar

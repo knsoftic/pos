@@ -19,7 +19,8 @@
             <p class="mt-1">
                 "Backup now" below still works. For the nightly copy, add this cron job on the server (aaPanel → Cron → Shell script, every minute):
             </p>
-            <code class="mt-2 block overflow-x-auto rounded bg-white/70 px-3 py-2 font-mono text-xs dark:bg-slate-900/60">cd {{ base_path() }} &amp;&amp; {{ $php }} artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1</code>
+            <code class="mt-2 block overflow-x-auto rounded bg-white/70 px-3 py-2 font-mono text-xs dark:bg-slate-900/60">su -s /bin/sh {{ $webUser }} -c 'cd {{ base_path() }} &amp;&amp; {{ $php }} artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1'</code>
+            <p class="mt-2 text-xs">Run as <span class="font-mono">{{ $webUser }}</span>, the user the site runs as — aaPanel's cron runs as root, and root-owned log files stop the site writing its own.</p>
         </div>
     @endunless
 

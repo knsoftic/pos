@@ -46,6 +46,7 @@ class BackupController extends Controller
             'retention' => (int) config('backup.drive.retention_days'),
             'tz' => (string) config('backup.timezone'),
             'php' => $this->cliPhp(),
+            'webUser' => $this->webUser(),
         ]);
     }
 
@@ -59,6 +60,20 @@ class BackupController extends Controller
         }
 
         return str_replace(['sbin/php-fpm', 'php-fpm'], ['bin/php', 'php'], $binary);
+    }
+
+    /** Who the site runs as, so the cron line writes files the site can still write to. */
+    protected function webUser(): string
+    {
+        if (function_exists('posix_geteuid') && function_exists('posix_getpwuid')) {
+            $name = posix_getpwuid(posix_geteuid())['name'] ?? null;
+
+            if (is_string($name) && $name !== '' && $name !== 'root') {
+                return $name;
+            }
+        }
+
+        return 'www';
     }
 
     public function saveCredentials(Request $request): RedirectResponse
