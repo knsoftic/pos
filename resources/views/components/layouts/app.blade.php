@@ -576,6 +576,10 @@
 
     <x-confirm-dialog />
 
+    {{-- The floating assistant (#chat). Draws nothing unless the person
+         looking is the business owner -- see the component. --}}
+    <x-shop-assistant />
+
     @livewireScripts
     @stack('scripts')
 </body>

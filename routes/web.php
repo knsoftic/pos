@@ -38,6 +38,7 @@ use App\Http\Controllers\App\SaleController;
 use App\Http\Controllers\App\SaleReturnController;
 use App\Http\Controllers\App\SearchController;
 use App\Http\Controllers\App\SettingsController;
+use App\Http\Controllers\App\ShopAssistantController;
 use App\Http\Controllers\App\StockTransferController;
 use App\Http\Controllers\App\SupplierController;
 use App\Http\Controllers\App\TaxRateController;
@@ -128,6 +129,17 @@ Route::middleware('tenant.app')
     ->name('app.')
     ->group(function () {
         Route::get('dashboard', [AppDashboardController::class, 'index'])->name('dashboard');
+
+        /*
+        | The floating assistant (#chat).
+        |
+        | ⚠️ No `permission:` middleware, on purpose -- the controller checks
+        | for the OWNER specifically. A permission could be granted to an
+        | employee by mistake and a role could be edited into one; the owner is
+        | the single person who already sees every figure this can say.
+        */
+        Route::get('assistant', [ShopAssistantController::class, 'open'])->name('assistant.open');
+        Route::post('assistant', [ShopAssistantController::class, 'ask'])->name('assistant.ask');
 
         // Billing stays reachable when everything else is locked (#11, #78, #84)
         // — see CheckSubscription::$alwaysAllowed.
