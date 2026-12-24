@@ -152,6 +152,7 @@ class PlanSeeder extends Seeder
             self::starterAdds(),
             self::professionalAdds(),
             self::businessAdds(),
+            self::platinumAdds(),
         );
     }
 
@@ -309,6 +310,27 @@ class PlanSeeder extends Seeder
         return [
             F::BRANCHES_MULTI_BRANCH,
             F::INVENTORY_TRANSFERS,
+        ];
+    }
+
+    /**
+     * Platinum — the till that does not stop.
+     *
+     * ⚠️ ONE FEATURE, and it carries the tier on its own. "Net chala jaye to
+     * counter chalta rehta hai" is the only sentence on this whole ladder a
+     * shopkeeper understands without being sold to, and it is the reason the
+     * top of the range is worth its price rather than being the same software
+     * with bigger numbers beside it.
+     *
+     * It also carries real risk (see pos.offline in PermissionRegistry), which
+     * is the other reason it sits up here: a shop at this size has somebody
+     * answerable for the till.
+     *
+     * @return list<string>
+     */
+    protected static function platinumAdds(): array
+    {
+        return [
 
             /*
              | ⚠️ Selling with no connection is the one capability on this
@@ -337,6 +359,7 @@ class PlanSeeder extends Seeder
         $starter = array_merge($free, self::starterAdds());
         $professional = array_merge($starter, self::professionalAdds());
         $business = array_merge($professional, self::businessAdds());
+        $platinum = array_merge($business, self::platinumAdds());
 
         return [
             [
@@ -371,9 +394,9 @@ class PlanSeeder extends Seeder
                 'sort_order' => 20,
                 'trial_days' => 14,
                 'prices' => [
-                    BillingCycle::Monthly->value => 1000,
-                    BillingCycle::Quarterly->value => 2700,
-                    BillingCycle::Yearly->value => 10000,
+                    BillingCycle::Monthly->value => 3000,
+                    BillingCycle::Quarterly->value => 8100,
+                    BillingCycle::Yearly->value => 30000,
                 ],
                 'features' => $starter,
                 'limits' => [
@@ -401,10 +424,10 @@ class PlanSeeder extends Seeder
                 'sort_order' => 30,
                 'trial_days' => 14,
                 'prices' => [
-                    BillingCycle::Monthly->value => 2500,
-                    BillingCycle::Quarterly->value => 6750,
-                    BillingCycle::HalfYearly->value => 12750,
-                    BillingCycle::Yearly->value => 25000,
+                    BillingCycle::Monthly->value => 5000,
+                    BillingCycle::Quarterly->value => 13500,
+                    BillingCycle::HalfYearly->value => 25500,
+                    BillingCycle::Yearly->value => 50000,
                 ],
                 'features' => $professional,
                 'limits' => [
@@ -425,17 +448,116 @@ class PlanSeeder extends Seeder
             [
                 'slug' => 'business',
                 'name' => 'Business',
-                'description' => 'More than one shop. Branches, stock transfers between them, and nothing counted or capped.',
+                'description' => 'More than one shop: branches, and stock moving between them.',
                 'sort_order' => 40,
                 'trial_days' => 14,
                 'grace_days' => 7,
                 'prices' => [
-                    BillingCycle::Monthly->value => 6000,
-                    BillingCycle::Quarterly->value => 16200,
-                    BillingCycle::HalfYearly->value => 30600,
-                    BillingCycle::Yearly->value => 60000,
+                    BillingCycle::Monthly->value => 8000,
+                    BillingCycle::Quarterly->value => 21600,
+                    BillingCycle::HalfYearly->value => 40800,
+                    BillingCycle::Yearly->value => 80000,
                 ],
                 'features' => $business,
+                'limits' => [
+                    L::PRODUCTS => 25000,
+                    L::CATEGORIES => 500,
+                    L::BRANDS => 500,
+                    L::CUSTOMERS => 25000,
+                    L::SUPPLIERS => 2000,
+                    L::EMPLOYEES => 25,
+                    L::BRANCHES => 3,
+                    L::POS_COUNTERS => 10,
+                    L::WAREHOUSES => 1,
+                    L::INVOICES_PER_MONTH => 50000,
+                    L::SMS_PER_MONTH => 0,
+                    L::STORAGE_MB => 5000,
+                ],
+            ],
+            [
+                'slug' => 'platinum',
+                'name' => 'Platinum',
+                'description' => 'The till keeps selling when the internet does not. For shops that cannot stop.',
+                'badge' => 'Offline selling',
+                'sort_order' => 50,
+                'trial_days' => 14,
+                'grace_days' => 7,
+                'prices' => [
+                    BillingCycle::Monthly->value => 12000,
+                    BillingCycle::Quarterly->value => 32400,
+                    BillingCycle::HalfYearly->value => 61200,
+                    BillingCycle::Yearly->value => 120000,
+                ],
+                'features' => $platinum,
+                'limits' => [
+                    L::PRODUCTS => 50000,
+                    L::CATEGORIES => 1000,
+                    L::BRANDS => 1000,
+                    L::CUSTOMERS => 50000,
+                    L::SUPPLIERS => 5000,
+                    L::EMPLOYEES => 50,
+                    L::BRANCHES => 6,
+                    L::POS_COUNTERS => 20,
+                    L::WAREHOUSES => 1,
+                    L::INVOICES_PER_MONTH => 150000,
+                    L::SMS_PER_MONTH => 0,
+                    L::STORAGE_MB => 10000,
+                ],
+            ],
+            [
+                /*
+                | ⚠️ FROM HERE UP, THE DIFFERENCE IS SIZE, NOT CAPABILITY --
+                | and the descriptions say so rather than implying otherwise.
+                |
+                | Every feature that exists is already in Platinum. Dressing
+                | these two as "more powerful" would put a line on the pricing
+                | page that a shop pays for and never finds, which is the one
+                | rule this whole file is built around. What they actually buy
+                | is room: more shops, more tills, more of everything counted.
+                */
+                'slug' => 'golden',
+                'name' => 'Golden',
+                'description' => 'Everything in Platinum, with room for a chain: more branches, more tills, more of everything counted.',
+                'sort_order' => 60,
+                'trial_days' => 14,
+                'grace_days' => 7,
+                'prices' => [
+                    BillingCycle::Monthly->value => 18000,
+                    BillingCycle::Quarterly->value => 48600,
+                    BillingCycle::HalfYearly->value => 91800,
+                    BillingCycle::Yearly->value => 180000,
+                ],
+                'features' => $platinum,
+                'limits' => [
+                    L::PRODUCTS => 200000,
+                    L::CATEGORIES => 5000,
+                    L::BRANDS => 5000,
+                    L::CUSTOMERS => 200000,
+                    L::SUPPLIERS => 20000,
+                    L::EMPLOYEES => 150,
+                    L::BRANCHES => 20,
+                    L::POS_COUNTERS => 60,
+                    L::WAREHOUSES => 1,
+                    L::INVOICES_PER_MONTH => 500000,
+                    L::SMS_PER_MONTH => 0,
+                    L::STORAGE_MB => 30000,
+                ],
+            ],
+            [
+                'slug' => 'unlimited',
+                'name' => 'Unlimited',
+                'description' => 'Everything in Platinum with nothing counted at all — no cap on shops, tills, products or bills.',
+                'badge' => 'No limits',
+                'sort_order' => 70,
+                'trial_days' => 14,
+                'grace_days' => 7,
+                'prices' => [
+                    BillingCycle::Monthly->value => 25000,
+                    BillingCycle::Quarterly->value => 67500,
+                    BillingCycle::HalfYearly->value => 127500,
+                    BillingCycle::Yearly->value => 250000,
+                ],
+                'features' => $platinum,
                 // NULL = unlimited.
                 'limits' => [
                     L::PRODUCTS => null,
@@ -446,10 +568,19 @@ class PlanSeeder extends Seeder
                     L::EMPLOYEES => null,
                     L::BRANCHES => null,
                     L::POS_COUNTERS => null,
+                    /*
+                    | ⚠️ NOT unlimited, and not an oversight. Warehouses are
+                    | not built -- there is no table and no screen. "Unlimited
+                    | warehouses" on the dearest plan would be the exact lie
+                    | this file exists to prevent.
+                    */
                     L::WAREHOUSES => 1,
                     L::INVOICES_PER_MONTH => null,
+                    // Same again: SMS is not built, so nobody is sold any.
                     L::SMS_PER_MONTH => 0,
-                    L::STORAGE_MB => 10000,
+                    // Storage is real disk on a real server, so it has a ceiling
+                    // whatever the plan is called.
+                    L::STORAGE_MB => 100000,
                 ],
             ],
             [
@@ -457,7 +588,7 @@ class PlanSeeder extends Seeder
                 'name' => 'Lifetime',
                 'description' => 'Pay once, keep Professional for good. Sold in limited batches.',
                 'badge' => 'One-time',
-                'sort_order' => 50,
+                'sort_order' => 80,
                 'is_public' => false,
                 // Three years of Professional at the yearly rate. Below that it
                 // costs the operator money to honour; far above it and nobody

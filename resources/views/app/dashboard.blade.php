@@ -264,4 +264,49 @@
         @endpush
     @endif
 
+    {{-- ═══════════════════════ who to call ═══════════════════════════════
+         The software's own support line, set by the operator in
+         /admin/settings → Branding, so a white-label reseller shows THEIR
+         number and not ours.
+
+         ⚠️ Shown to everyone who reaches this screen, not just the owner.
+         A cashier who cannot get the till to behave at eight in the evening
+         should not have to find the owner first — and a shop that can reach
+         somebody is a shop that stays. Nothing here is a figure, so there is
+         nothing to hide from anybody. --}}
+    @php
+        $supportPhone = trim((string) config('brand.support_phone', ''));
+        $supportWhatsapp = preg_replace('/\D/', '', (string) config('brand.whatsapp', ''));
+        $supportEmail = trim((string) config('brand.support_email', ''));
+    @endphp
+
+    @if ($supportPhone || $supportWhatsapp || $supportEmail)
+        <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-800/40">
+            <span class="font-medium text-slate-700 dark:text-slate-200">
+                Madad chahiye? {{ config('brand.name') }} se rabta karein
+            </span>
+
+            @if ($supportPhone)
+                <a href="tel:{{ preg_replace('/[^0-9+]/', '', $supportPhone) }}"
+                   class="inline-flex items-center gap-1.5 text-slate-600 hover:text-brand-600 dark:text-slate-300 dark:hover:text-brand-400">
+                    <x-icon name="counter" class="h-4 w-4" /> {{ $supportPhone }}
+                </a>
+            @endif
+
+            @if ($supportWhatsapp)
+                <a href="https://wa.me/{{ $supportWhatsapp }}" target="_blank" rel="noopener"
+                   class="inline-flex items-center gap-1.5 text-emerald-700 hover:underline dark:text-emerald-400">
+                    <x-icon name="mail" class="h-4 w-4" /> WhatsApp
+                </a>
+            @endif
+
+            @if ($supportEmail)
+                <a href="mailto:{{ $supportEmail }}"
+                   class="inline-flex items-center gap-1.5 text-slate-600 hover:text-brand-600 dark:text-slate-300 dark:hover:text-brand-400">
+                    <x-icon name="mail" class="h-4 w-4" /> {{ $supportEmail }}
+                </a>
+            @endif
+        </div>
+    @endif
+
 </x-layouts.app>

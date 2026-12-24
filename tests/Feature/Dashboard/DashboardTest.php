@@ -19,6 +19,7 @@ use App\Services\DashboardService;
 use App\Services\GlobalSearchService;
 use App\Services\InventoryService;
 use App\Services\OrganizationProvisioner;
+use App\Services\PlatformSettingsService;
 use App\Services\ProductService;
 use App\Services\ProfitService;
 use App\Services\SaleReturnService;
@@ -428,5 +429,54 @@ class DashboardTest extends TestCase
         $response->assertJsonPath('term', 'Cola');
         $response->assertJsonStructure(['term', 'count', 'groups']);
         $this->assertSame('Cola 500ml', $response->json('groups.Products.0.title'));
+    }
+
+    // ══════════════════════════════════════════ who to call for help
+
+    public function test_the_support_line_is_shown_to_everyone_on_the_dashboard(): void
+    {
+        /*
+         | ⚠️ EVERYONE, not just the owner -- and that is a decision worth
+         | writing down rather than discovering later.
+         |
+         | A cashier who cannot get the till to behave at eight in the evening
+         | should not have to find the owner first. And there is nothing to
+         | hide here: a phone number is not a figure, so none of the care the
+         | rest of this app takes over cost and profit applies.
+         */
+        $this->setUpBusiness();
+
+        app(PlatformSettingsService::class)->put([
+            'brand.support_phone' => '0300-1234567',
+            'brand.whatsapp' => '923001234567',
+        ]);
+
+        $cashier = User::factory()->for($this->business)->create([
+            'is_business_owner' => false,
+            'role_id' => Role::factory()->for($this->business)
+                ->withPermissions([PermissionRegistry::POS_OPERATE])->create()->id,
+        ]);
+
+        $this->actingAs($cashier)->get(route('app.dashboard'))
+            ->assertOk()
+            ->assertSee('0300-1234567')
+            ->assertSee('https://wa.me/923001234567', escape: false);
+    }
+
+    public function test_an_operator_who_sets_no_number_shows_no_empty_box(): void
+    {
+        // A white-label reseller who has not filled this in should get nothing
+        // rather than a panel with a blank where a phone number goes.
+        $this->setUpBusiness();
+
+        app(PlatformSettingsService::class)->put([
+            'brand.support_phone' => '',
+            'brand.whatsapp' => '',
+            'brand.support_email' => '',
+        ]);
+
+        $this->actingAs($this->owner)->get(route('app.dashboard'))
+            ->assertOk()
+            ->assertDontSee('Madad chahiye?');
     }
 }

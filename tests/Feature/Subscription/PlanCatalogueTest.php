@@ -155,7 +155,7 @@ class PlanCatalogueTest extends TestCase
 
     public function test_each_tier_contains_everything_below_it(): void
     {
-        $order = ['free', 'starter', 'professional', 'business'];
+        $order = ['free', 'starter', 'professional', 'business', 'platinum', 'golden', 'unlimited'];
         $previous = [];
 
         foreach ($order as $slug) {
@@ -173,8 +173,55 @@ class PlanCatalogueTest extends TestCase
     {
         $this->assertSame(
             collect(PlanSeeder::builtFeatures())->unique()->sort()->values()->all(),
-            collect($this->enabledCodes('business'))->sort()->values()->all(),
+            collect($this->enabledCodes('unlimited'))->sort()->values()->all(),
         );
+    }
+
+    public function test_the_tiers_above_platinum_differ_by_size_and_say_so(): void
+    {
+        /*
+         | ⚠️ Golden and Unlimited add no FEATURE, and that is deliberate --
+         | every feature that exists is already in Platinum. What they buy is
+         | room.
+         |
+         | The danger is dressing them up: a pricing page implying extra
+         | capability puts a line on it that a shop pays for and never finds,
+         | which is the one rule this catalogue is built around. So the test
+         | pins both halves -- same features, bigger limits, and a description
+         | that says size rather than power.
+         */
+        $platinum = $this->enabledCodes('platinum');
+
+        $this->assertSame($this->sorted($platinum), $this->sorted($this->enabledCodes('golden')));
+        $this->assertSame($this->sorted($platinum), $this->sorted($this->enabledCodes('unlimited')));
+
+        $limit = fn (string $slug, string $code) => Plan::query()->where('slug', $slug)
+            ->with('limits')->firstOrFail()->limits->firstWhere('code', $code)?->pivot->value;
+
+        // Golden really is roomier than Platinum.
+        $this->assertGreaterThan(
+            (int) $limit('platinum', LimitRegistry::PRODUCTS),
+            (int) $limit('golden', LimitRegistry::PRODUCTS),
+        );
+
+        // And Unlimited really is uncounted.
+        $this->assertNull($limit('unlimited', LimitRegistry::PRODUCTS));
+        $this->assertNull($limit('unlimited', LimitRegistry::BRANCHES));
+    }
+
+    public function test_unlimited_does_not_promise_the_things_that_are_not_built(): void
+    {
+        /*
+         | ⚠️ The dearest plan is where an honest catalogue is hardest to keep.
+         | "Unlimited" invites every cap to be set to null, including the two
+         | behind things that do not exist: warehouses have no table and no
+         | screen, and SMS has no gateway. Selling either here would be the
+         | exact lie this file is built to prevent.
+         */
+        $plan = Plan::query()->where('slug', 'unlimited')->with('limits')->firstOrFail();
+
+        $this->assertSame('1', (string) $plan->limits->firstWhere('code', LimitRegistry::WAREHOUSES)?->pivot->value);
+        $this->assertSame('0', (string) $plan->limits->firstWhere('code', LimitRegistry::SMS_PER_MONTH)?->pivot->value);
     }
 
     public function test_udhaar_and_khata_are_on_the_bottom_paid_tier(): void
@@ -260,6 +307,14 @@ class PlanCatalogueTest extends TestCase
     }
 
     // ═══════════════════════════════════════════════════════════ helpers
+
+    /** @param list<string> $codes @return list<string> */
+    protected function sorted(array $codes): array
+    {
+        sort($codes);
+
+        return $codes;
+    }
 
     /** @return list<string> */
     protected function enabledCodes(string $slug): array
