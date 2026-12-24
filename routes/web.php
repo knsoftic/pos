@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\PlanRequestController;
+use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\SystemNotificationController;
 use App\Http\Controllers\App\ActivityLogController;
@@ -790,6 +791,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // somebody who has seen the money.
         Route::get('plan-requests', [PlanRequestController::class, 'index'])->name('plan-requests.index');
         Route::put('plan-requests/{planRequest}', [PlanRequestController::class, 'update'])->name('plan-requests.update');
+
+        // ---------------------------------------- backups: Google Drive
+        // The callback is a GET Google sends the admin back to; the `state`
+        // it carries is checked against the session before anything is saved.
+        Route::get('backups', [BackupController::class, 'index'])->name('backups.index');
+        Route::post('backups/credentials', [BackupController::class, 'saveCredentials'])->name('backups.credentials');
+        Route::post('backups/google/connect', [BackupController::class, 'connect'])->name('backups.google.connect');
+        Route::get('backups/google/callback', [BackupController::class, 'callback'])->name('backups.google.callback');
+        Route::delete('backups/google', [BackupController::class, 'disconnect'])->name('backups.google.disconnect');
+        Route::post('backups/run', [BackupController::class, 'run'])->name('backups.run');
 
         // ---------------------------------------- announcements (#77)
         Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');

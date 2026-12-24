@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Backup\OffsiteBackup;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -37,41 +38,66 @@ use ZipArchive;
  * long as the dump runs, which on a real database is minutes. The credentials
  * go into a temporary defaults-file that is deleted in a `finally`, the same
  * reasoning as `pos:make-admin` refusing a --password option.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * OFF THE MACHINE: GOOGLE DRIVE
+ *
+ * When Drive is connected (Admin → Backups), the archive and one file per shop
+ * follow it to Drive — see {@see OffsiteBackup}. If the dump itself fails, the
+ * shops are STILL sent: a broken mysqldump is no reason to leave every shop
+ * without a copy tonight.
  */
 class Backup extends Command
 {
     protected $signature = 'pos:backup
                             {--database-only : Skip the uploaded files}
-                            {--keep= : Override the retention window, in days}';
+                            {--keep= : Override the retention window, in days}
+                            {--local-only : Do not send a copy to Google Drive}
+                            {--trigger=scheduled : Recorded with the Drive run (scheduled|manual)}
+                            {--by= : Admin id who asked for it, when started from the admin panel}';
 
     protected $description = 'Back up the database and uploaded files';
 
-    public function handle(): int
+    public function handle(OffsiteBackup $offsite): int
     {
         $stamp = now()->format('Y-m-d-His');
         $work = storage_path('app/backup-tmp-'.$stamp);
 
         File::ensureDirectoryExists($work);
 
-        try {
-            $sql = $this->dumpDatabase($work, $stamp);
+        $archive = null;
+        $stored = null;
+        $error = null;
 
-            if ($sql === null) {
-                return self::FAILURE;
+        try {
+            try {
+                $sql = $this->dumpDatabase($work, $stamp);
+
+                if ($sql === null) {
+                    $error = 'The database dump failed on the server (mysqldump). Run `php artisan pos:backup` there to see why.';
+                } else {
+                    $archive = $this->buildArchive($work, $stamp, $sql);
+                    $stored = $this->store($archive, $stamp);
+                }
+            } catch (Throwable $e) {
+                $error = $e->getMessage();
+                $this->error('Backup failed: '.$error);
             }
 
-            $archive = $this->buildArchive($work, $stamp, $sql);
-            $stored = $this->store($archive, $stamp);
-        } catch (Throwable $e) {
-            $this->error('Backup failed: '.$e->getMessage());
-
-            return self::FAILURE;
+            // Inside the outer try, so the archive still exists to be sent.
+            if (! $this->option('local-only') && $offsite->enabled()) {
+                $this->sendOffsite($offsite, $archive, $error);
+            }
         } finally {
             File::deleteDirectory($work);
         }
 
+        if ($stored === null) {
+            return self::FAILURE;
+        }
+
         $this->prune();
-        $this->warnAboutLocalDestinations();
+        $this->warnAboutLocalDestinations($offsite);
 
         $this->info("Backup written: {$stored}");
 
@@ -239,7 +265,27 @@ class Backup extends Command
         }
     }
 
-    protected function warnAboutLocalDestinations(): void
+    protected function sendOffsite(OffsiteBackup $offsite, ?string $archive, ?string $error): void
+    {
+        $this->line('  Sending to Google Drive…');
+
+        $by = $this->option('by');
+        $run = $offsite->run($archive, (string) $this->option('trigger'), $by !== null ? (int) $by : null, $error);
+
+        $this->line(sprintf(
+            '  Google Drive: %s — %d of %d shop(s)%s.',
+            $run->label(),
+            $run->shops_uploaded,
+            $run->shops_total,
+            $run->full_file ? ' and the whole system' : '',
+        ));
+
+        foreach ($run->failures ?? [] as $failure) {
+            $this->warn("    ✗ {$failure['what']}: {$failure['why']}");
+        }
+    }
+
+    protected function warnAboutLocalDestinations(?OffsiteBackup $offsite = null): void
     {
         $disk = (string) config('backup.destination.disk');
 
@@ -247,11 +293,17 @@ class Backup extends Command
             return;
         }
 
+        if (! $this->option('local-only') && $offsite?->enabled()) {
+            $this->line('  Off-site copy: Google Drive (see Admin → Backups for what arrived).');
+
+            return;
+        }
+
         // Said every single time, deliberately. A green tick is how people come
         // to believe they are covered.
         $this->warn('  ⚠ This archive is on the same machine as the database.');
         $this->line('    It survives a mistake, not a dead disk, a fire or ransomware.');
-        $this->line('    Set BACKUP_DISK to something off-box, or copy it off.');
+        $this->line('    Connect Google Drive in Admin → Backups, or set BACKUP_DISK off-box.');
     }
 
     protected function humanise(int $bytes): string

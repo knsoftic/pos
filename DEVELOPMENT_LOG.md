@@ -60,6 +60,20 @@
 
 > Naya kaam upar add karo (newest first). Har entry mein: **date**, **kya hua**, **kya next hai**.
 
+### 2026-12-24 — Google Drive par backup ✅ (har dukaan ki alag file)
+
+**Kya hua:**
+- Admin → **Backups** ka naya page: Google client save, Connect, Disconnect, **Backup now**, aur "kya pahuncha" ki history (`backup_runs`).
+- Raat ka `pos:backup` ab Drive juda ho to poora archive `Whole system/<mahina>/` mein, aur **har dukaan ki alag zip** `Shops/<Naam (#id)>/<mahina>/<slug>_<tareekh_waqt>.zip` mein bhejta hai. Waqt Pakistan ka (`BACKUP_TIMEZONE`).
+- Dukaan ki zip = `shop.sql` + `manifest.json` + `files/` (tasveerein, raseedein, logo, QR). `shop.sql` **khud restore karti hai**: aik transaction mein us dukaan ki maujooda rows hata kar purani daalti hai; doosri dukaan ko nahi chhooti.
+- Har table ya to dukaan ki hai (`business_id`), ya parent ke zariye (`role_permissions`, `stock_transfer_items`, `announcement_dismissals`), ya platform ki — **nayi table bina darje ke ho to export ruk jata hai aur us ka naam batata hai**. Generated columns (`variant_key`) export se bahar, warna restore toot-ta.
+- Google se seedha REST (koi SDK nahi), scope sirf `drive.file`; pruning sirf apni tag ki hui files. Secrets `secure_settings` mein **encrypted**, kabhi screen par wapas nahi. OAuth `state` session se milaya jata hai.
+- Aik dukaan fail ho to baqi jati hain (PARTIAL, naam ke saath). mysqldump fail ho to bhi dukaanein jati hain. Drive ki ijazat wapas li gayi ho to saaf paigham.
+- Preflight: Drive par taaza copy ho to "same machine" warning nahi aati; apni "Google Drive" line deta hai.
+- `OffsiteBackupTest`: 15 tests — doosri dukaan ka data na aaye, **asal restore** (rows mitao → file chalao → har table ki har row wesi hi), restore sirf usi dukaan ko rewind kare, ek fail par baqi jayen, secret encrypted, ghalat state rad.
+
+**Next:** Admin mein business **delete** (Archive + Restore + Permanent, mitane se pehle Drive backup).
+
 
 ### 2026-09-01 — Phase 15 MUKAMMAL ✅ (deployment preparation)
 

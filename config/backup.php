@@ -71,4 +71,32 @@ return [
     */
     'stale_after_hours' => (int) env('BACKUP_STALE_AFTER_HOURS', 48),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Off-site copy: Google Drive
+    |--------------------------------------------------------------------------
+    | Connected from Admin → Backups. After each nightly `pos:backup` the whole
+    | archive AND one file per shop go to the operator's Drive:
+    |
+    |   <folder>/Whole system/2026-12/pos-backup-2026-12-24-010000.zip
+    |   <folder>/Shops/Ali Traders (#7)/2026-12/ali-traders_2026-12-24_01-00.zip
+    |
+    | Client id and secret are normally typed into the admin screen and stored
+    | encrypted; these env values are only a fallback for a scripted install.
+    | Retention counts in days, and pruning only ever deletes files this app
+    | uploaded and tagged as backups.
+    */
+    'drive' => [
+        'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),
+        'folder' => env('GOOGLE_DRIVE_BACKUP_FOLDER', 'KN Softic POS Backups'),
+        'retention_days' => (int) env('GOOGLE_DRIVE_RETENTION_DAYS', 60),
+    ],
+
+    /*
+    | The clock the operator reads: Drive folder months, per-shop file names
+    | and the Admin → Backups history. The app itself stays on UTC.
+    */
+    'timezone' => env('BACKUP_TIMEZONE', 'Asia/Karachi'),
+
 ];

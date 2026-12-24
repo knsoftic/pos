@@ -523,18 +523,62 @@ class Preflight extends Command
         $newest = $archives->max(fn (string $file) => Storage::disk($diskName)->lastModified($file));
         $hours = (int) now()->diffInHours(now()->setTimestamp($newest), absolute: true);
         $stale = $hours > (int) config('backup.stale_after_hours');
+        $offBox = $this->checkDriveCopy();
 
         $this->record(
-            $stale ? self::WARN : ($local ? self::WARN : self::PASS),
+            $stale ? self::WARN : ($local && ! $offBox ? self::WARN : self::PASS),
             'Backups',
             match (true) {
                 $stale => "Newest archive is {$hours} hours old. The nightly job is not running.",
                 // Never a clean pass while the only copy shares a disk with the
                 // database: it survives a mistake and nothing else.
-                $local => "{$archives->count()} on the \"{$diskName}\" disk, newest {$hours}h old — but that is the same machine as the database. Set BACKUP_DISK off-box.",
+                $local && ! $offBox => "{$archives->count()} on the \"{$diskName}\" disk, newest {$hours}h old — but that is the same machine as the database. Connect Google Drive in Admin → Backups, or set BACKUP_DISK off-box.",
                 default => "{$archives->count()} on \"{$diskName}\", newest {$hours}h old.",
             },
         );
+    }
+
+    /**
+     * Is there a recent copy OFF this machine? Records its own line when Drive
+     * is connected; answers false (and records nothing) when it is not.
+     */
+    protected function checkDriveCopy(): bool
+    {
+        try {
+            if (! app(\App\Services\Backup\GoogleDrive::class)->isConnected()) {
+                return false;
+            }
+
+            $last = \App\Models\BackupRun::query()
+                ->whereIn('status', [\App\Models\BackupRun::STATUS_OK, \App\Models\BackupRun::STATUS_PARTIAL])
+                ->latest('started_at')
+                ->first();
+        } catch (Throwable) {
+            return false;
+        }
+
+        if ($last === null) {
+            $this->record(self::WARN, 'Google Drive', 'Connected, but nothing has been sent yet. Press "Backup now" in Admin → Backups.');
+
+            return false;
+        }
+
+        $hours = (int) now()->diffInHours($last->started_at, absolute: true);
+
+        if ($hours > (int) config('backup.stale_after_hours')) {
+            $this->record(self::WARN, 'Google Drive', "Last copy reached Drive {$hours} hours ago. The nightly job is not running, or Drive is refusing it.");
+
+            return false;
+        }
+
+        $this->record(
+            $last->status === \App\Models\BackupRun::STATUS_OK ? self::PASS : self::WARN,
+            'Google Drive',
+            "{$last->shops_uploaded} of {$last->shops_total} shop(s) sent {$hours}h ago"
+                .($last->status === \App\Models\BackupRun::STATUS_OK ? '.' : ' — with problems; see Admin → Backups.'),
+        );
+
+        return true;
     }
 
     // ═══════════════════════════════════════════════════════════════ plumbing

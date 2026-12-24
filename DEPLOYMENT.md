@@ -529,7 +529,47 @@ Pehla backup aaj raat 01:00 par `storage/app/private/backups` mein banega.
 na mari hui disk se, na aag se, na ransomware se, jo us folder ko baqi sab ke
 saath encrypt kar deta hai.
 
-Do mein se aik karein:
+**Sab se aasaan rasta: Google Drive (Admin → Backups).** Aik dafa jor dein, phir
+har raat 01:00 ke backup ke baad do cheezen Drive par khud chali jati hain:
+
+```
+KN Softic POS Backups/
+├── Whole system/2026-12/pos-backup-2026-12-24-010000.zip      ← sab dukaanein ikatthi
+└── Shops/
+    ├── Ali Traders (#7)/2026-12/ali-traders_2026-12-24_06-00.zip
+    └── Bilal Store (#9)/2026-12/bilal-store_2026-12-24_06-00.zip
+```
+
+Jorne ka tareeqa (aik dafa, ~5 minute) — poori hidayat Admin → Backups par
+likhi hai:
+
+1. console.cloud.google.com par project banayein → **Google Drive API** enable karein.
+2. **OAuth consent screen**: External → naam aur email → **Publishing status: In production**.
+   ⚠️ "Testing" par chhora to Google **7 din baad** connection kaat deta hai.
+   App sirf apni banayi hui files dekh sakti hai (`drive.file`), is liye Google
+   review ki zaroorat nahi.
+3. **Credentials → OAuth client ID → Web application**, aur redirect URI bilkul
+   ye: `https://pos.knbazaar.com/admin/backups/google/callback`
+4. Client ID aur secret Admin → Backups mein daal kar **Save**, phir
+   **Connect Google Drive**, phir **Backup now** — aur neeche fehrist mein
+   dekhein ke kya pahuncha.
+
+Secret encrypted rakha jata hai aur dobara kabhi screen par nahi aata. Purani
+copies 60 din baad hat jati hain (`GOOGLE_DRIVE_RETENTION_DAYS`) — sirf wo files
+jo is app ne khud upload ki thin.
+
+**Aik dukaan wapas laana** (baqi dukaanon ko chhue baghair): us dukaan ki zip
+Drive se utaar kar kholein, phir:
+
+```bash
+mysql -u <user> -p <database> < shop.sql
+```
+
+`shop.sql` aik transaction mein us dukaan ki maujooda rows hata kar backup wali
+daal deti hai — ya sab, ya kuch nahi. Phir `files/` ka saman
+`storage/app/public/` mein wapas copy karein.
+
+Google Drive na chahein to ye bhi chalta hai:
 
 - `BACKUP_DISK` ko S3 ya kisi aur off-box disk par set karein.
 - Ya `/www/wwwroot/pos.knbazaar.com/storage/app/private/backups` ko aaPanel ke
