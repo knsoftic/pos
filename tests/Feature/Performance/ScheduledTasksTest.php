@@ -10,6 +10,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Customer;
 use App\Models\Feature;
+use App\Models\LedgerEntry;
 use App\Models\Limit;
 use App\Models\Plan;
 use App\Models\Product;
@@ -209,6 +210,48 @@ class ScheduledTasksTest extends TestCase
         $this->artisan('pos:check-integrity --repair')->assertSuccessful();
 
         $this->assertSame(200.0, (float) Customer::query()->find($customer->id)->balance);
+    }
+
+    public function test_drift_is_found_even_after_a_later_posting_has_copied_it(): void
+    {
+        /*
+         | ⚠️ THE CASE THE CHECK USED TO MISS — found for real on a demo
+         | customer whose cache said 2,640 while the ledger summed to 9,500.
+         |
+         | The test above corrupts the cache AFTER the last posting, so the
+         | last row's running balance still disagrees and the old check caught
+         | it. Here the corruption comes FIRST. The next sale then reads the
+         | wrong cache, adds to it, and writes the result into its own
+         | `balance_after` — so the cache and the newest row agree with each
+         | other, and a check that compared those two said "Everything
+         | reconciles". The entries summed say otherwise, and only they count.
+         */
+        $customer = app(CustomerService::class)->create(['name' => 'Copied Drift', 'credit_limit' => 10000]);
+        $product = $this->stocked();
+
+        $sell = fn () => app(SaleService::class)->complete(
+            ['customer_id' => $customer->id],
+            [['product_id' => $product->id, 'quantity' => 2]],
+            [],
+        );
+
+        $sell();                                                                  // owes 200
+        DB::table('customers')->where('id', $customer->id)->update(['balance' => 999]);
+        $sell();                                                                  // cache 1,199 — truth 400
+
+        $this->assertSame(1199.0, (float) Customer::query()->find($customer->id)->balance, 'The drift has been copied forward.');
+
+        $this->artisan('pos:check-integrity')->assertFailed();
+        $this->artisan('pos:check-integrity --repair')->assertSuccessful();
+
+        $this->assertSame(400.0, (float) Customer::query()->find($customer->id)->balance);
+
+        // And the statement reads right all the way down, not just at the
+        // bottom: 200, then 400 — no jump to 1,199 in the middle.
+        $running = LedgerEntry::query()->forParty(Customer::query()->find($customer->id))
+            ->statementOrder()->pluck('balance_after')->map(fn ($v) => (float) $v)->all();
+
+        $this->assertSame([200.0, 400.0], $running);
     }
 
     // ====================================================== pruning (#170)

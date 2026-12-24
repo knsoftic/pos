@@ -127,7 +127,25 @@ class CheckIntegrity extends Command
     protected function checkParty(string $kind, Business $business, $party, callable $recalculate, bool $repair, int &$drifted): void
     {
         $cached = round((float) $party->balance, 2);
-        $ledger = round((float) $party->ledgerEntries()->latest('id')->value('balance_after') ?? 0, 2);
+
+        /*
+         | ⚠️ THE SUM OF THE ENTRIES, NOT THE LAST ROW'S `balance_after`.
+         |
+         | This used to compare the cache with the newest row's running
+         | balance — and that running balance is itself worked out FROM the
+         | cache at the moment the row is posted. So the check was a circle: a
+         | cache that went wrong would write its wrong number into the next
+         | row, and from then on the two agreed perfectly. It found a real
+         | 2,640-vs-9,500 disagreement on a demo customer and called it
+         | "Everything reconciles."
+         |
+         | The entries themselves are the ledger. Debits less credits is the
+         | only figure that owes nothing to the cache it is meant to check —
+         | the same sum PartyLedgerService::recalculate() repairs to, and the
+         | same idea as the stock check above, which sums movements.
+         */
+        $entries = $party->ledgerEntries();
+        $ledger = round((float) (clone $entries)->sum('debit') - (float) (clone $entries)->sum('credit'), 2);
 
         if (abs($cached - $ledger) <= 0.005) {
             return;

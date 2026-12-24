@@ -251,6 +251,32 @@ abstract class PartyLedgerService
             $entries = LedgerEntry::query()->forParty($locked);
             $after = round((float) (clone $entries)->sum('debit') - (float) (clone $entries)->sum('credit'), 2);
 
+            /*
+             | ⚠️ THE RUNNING BALANCE ON EVERY ROW, not just the total.
+             |
+             | Each row's `balance_after` is worked out from the cache when it
+             | is posted. So once the cache has gone wrong, every row posted
+             | after it carries the wrong running figure — and the customer's
+             | statement prints that column. Fixing only the total leaves a
+             | statement whose last line is right and whose middle jumps by
+             | thousands for no visible reason, which is exactly the statement
+             | a customer brings back to the counter to argue about.
+             |
+             | Walked in statement order, so each row's figure is what the
+             | account stood at after that row — the same order the statement
+             | is read in. Only `balance_after` changes: debits, credits,
+             | dates and descriptions are the record and are never touched.
+             */
+            $running = 0.0;
+
+            foreach ((clone $entries)->statementOrder()->get(['id', 'debit', 'credit', 'balance_after']) as $row) {
+                $running = round($running + (float) $row->debit - (float) $row->credit, 2);
+
+                if (abs((float) $row->balance_after - $running) > 0.005) {
+                    LedgerEntry::query()->whereKey($row->id)->update(['balance_after' => $running]);
+                }
+            }
+
             $locked->balance = $after;
             $locked->save();
 
