@@ -183,6 +183,56 @@ class UdhaarReminderTest extends TestCase
         $this->assertStringStartsWith('https://wa.me/971501234567', $link);
     }
 
+    public function test_a_payment_offers_a_confirmation_with_the_new_balance(): void
+    {
+        /*
+         | ⚠️ THE BALANCE MUST BE THE ONE AFTER THE PAYMENT.
+         |
+         | `balance` is a cache over the ledger, and recording a payment has
+         | just moved it. Read from the stale copy, this message tells somebody
+         | they still owe what they have only now handed over -- which is the
+         | one thing a receipt for money must never do, and exactly the sort of
+         | thing that gets argued about a month later with no way to settle it.
+         */
+        $this->setUpShop();
+
+        $customer = $this->customer(['balance' => 2400]);
+
+        $this->actingAs($this->owner)
+            ->post(route('app.customers.payments', $customer), [
+                'amount' => 1000,
+                'payment_method' => 'cash',
+            ])
+            ->assertRedirect();
+
+        $link = session('whatsapp');
+
+        $this->assertIsString($link);
+
+        $text = rawurldecode(substr($link, strpos($link, 'text=') + 5));
+
+        $this->assertStringContainsString('1,000', $text, 'what came in');
+        $this->assertStringContainsString('1,400', $text, 'what is left');
+        $this->assertStringNotContainsString('2,400', $text, 'the balance BEFORE the payment must not appear');
+    }
+
+    public function test_clearing_the_whole_balance_says_so_rather_than_showing_zero(): void
+    {
+        // "Baqaya: Rs 0.00" is a number. "Hisaab poora ho gaya" is the news.
+        $this->setUpShop();
+
+        $customer = $this->customer(['balance' => 2400]);
+
+        $this->actingAs($this->owner)->post(route('app.customers.payments', $customer), [
+            'amount' => 2400,
+            'payment_method' => 'cash',
+        ])->assertRedirect();
+
+        $text = rawurldecode(substr((string) session('whatsapp'), strpos((string) session('whatsapp'), 'text=') + 5));
+
+        $this->assertStringContainsString('Hisaab poora ho gaya', $text);
+    }
+
     protected function reminderFrom(Customer $customer): string
     {
         $html = $this->actingAs($this->owner)

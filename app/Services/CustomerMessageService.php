@@ -57,7 +57,7 @@ class CustomerMessageService
         $lines = [
             $shop,
             '',
-            'Invoice: '.$sale->invoice_number,
+            'Invoice: '.$sale->invoice_no,
             'Date: '.Format::date($sale->sold_at ?? $sale->created_at),
             'Total: '.Format::money($sale->total, true),
         ];

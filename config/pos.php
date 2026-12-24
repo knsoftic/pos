@@ -29,9 +29,50 @@ return [
     | produce, the result must still be unique per business, which the database
     | enforces regardless of what anyone types here.
     */
+    /*
+    |--------------------------------------------------------------------------
+    | Selling with no connection (#pos.offline_mode)
+    |--------------------------------------------------------------------------
+    */
+    'offline' => [
+        /*
+        | How old a queued sale may be and still be taken at its own time.
+        |
+        | ⚠️ Not a limit on how long a till may stay offline -- the sale is
+        | always accepted. It is how far back a DEVICE'S CLOCK is believed.
+        | Beyond this the sale is stamped on arrival, because a till with a
+        | flat battery sitting in 2016 would otherwise file today's takings
+        | somewhere nobody will ever look.
+        */
+        'max_queue_days' => (int) env('POS_OFFLINE_MAX_QUEUE_DAYS', 7),
+    ],
+
     'invoice' => [
         'format' => env('POS_INVOICE_FORMAT', '{PREFIX}-{YYYY}{MM}-{SEQ:5}'),
         'prefix' => env('POS_INVOICE_PREFIX', 'INV'),
+
+        /*
+        | The RESERVED series for sales rung up with no connection.
+        |
+        | ⚠️ An offline till cannot mint an ordinary number. The running one is
+        | COUNT(*) + 1 over the sales table, and a machine with no connection
+        | cannot know that count -- two tills coming back online would both
+        | claim the same number, and the second insert would simply fail with
+        | the sale already made and the money already in the drawer.
+        |
+        | So offline sales carry their own series, which nothing else can mint:
+        |
+        |     OFF-<counter code>-<the till's own counter>
+        |
+        | The counter code makes it unique between tills, the till's own
+        | counter makes it unique within one, and the prefix keeps it out of
+        | the books' main sequence where a tax inspector expects no gaps.
+        |
+        | ⚠️ The server does not trust the number it is handed: it checks the
+        | shape AND that the counter code is the one that till is signed in to.
+        | Otherwise an offline device could mint numbers in the main series.
+        */
+        'offline_prefix' => env('POS_INVOICE_OFFLINE_PREFIX', 'OFF'),
 
         /*
          | Where the running number restarts:

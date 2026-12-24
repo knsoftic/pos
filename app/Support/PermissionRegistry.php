@@ -37,6 +37,8 @@ final class PermissionRegistry
 
     public const POS_DISCOUNT = 'pos.discount';
 
+    public const POS_OFFLINE = 'pos.offline';
+
     public const POS_OPEN_REGISTER = 'pos.open_register';
 
     public const POS_CLOSE_REGISTER = 'pos.close_register';
@@ -165,6 +167,26 @@ final class PermissionRegistry
                 'description' => 'Open the selling screen and ring up sales.',
                 'sensitive' => false,
                 'feature' => FeatureRegistry::POS_TERMINAL,
+            ],
+            self::POS_OFFLINE => [
+                'name' => 'Keep selling when the internet is down',
+                'group' => 'pos',
+                'description' => 'Ring up sales with no connection; they are sent on when it returns. '
+                    .'Give this to ONE person. Two tills selling offline cannot see each other, and '
+                    .'both would sell the same last piece.',
+                /*
+                 | ⚠️ SENSITIVE, and not because it is secret.
+                 |
+                 | Until a connection returns, these sales exist only inside one
+                 | browser on one machine. That machine dying, its cache being
+                 | cleared, or somebody opening the till in a private window
+                 | takes the money with it, and no backup can help because the
+                 | sales never reached the server.
+                 |
+                 | A shop should have to mean it before switching this on.
+                 */
+                'sensitive' => true,
+                'feature' => FeatureRegistry::POS_OFFLINE_MODE,
             ],
             self::POS_DISCOUNT => [
                 'name' => 'Apply discounts',

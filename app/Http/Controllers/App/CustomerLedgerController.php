@@ -7,6 +7,9 @@ use App\Http\Requests\App\LedgerAdjustmentRequest;
 use App\Http\Requests\App\LedgerPaymentRequest;
 use App\Models\Customer;
 use App\Services\CustomerLedgerService;
+use App\Services\CustomerMessageService;
+use App\Services\FeatureService;
+use App\Support\FeatureRegistry;
 use Illuminate\Http\RedirectResponse;
 
 /**
@@ -19,7 +22,11 @@ use Illuminate\Http\RedirectResponse;
  */
 class CustomerLedgerController extends Controller
 {
-    public function __construct(protected CustomerLedgerService $ledger) {}
+    public function __construct(
+        protected CustomerLedgerService $ledger,
+        protected CustomerMessageService $messages,
+        protected FeatureService $features,
+    ) {}
 
     /** Take money against what the customer owes. */
     public function payment(LedgerPaymentRequest $request, Customer $customer): RedirectResponse
@@ -31,11 +38,27 @@ class CustomerLedgerController extends Controller
             'description' => $request->input('description') ?: 'Payment received',
         ]);
 
-        return back()->with('success', sprintf(
-            'Received %s. %s',
-            number_format($entry->amount(), 2),
-            $this->balanceSentence($customer),
-        ));
+        $customer->refresh();
+
+        return back()
+            ->with('success', sprintf(
+                'Received %s. %s',
+                number_format($entry->amount(), 2),
+                $this->balanceSentence($customer),
+            ))
+            /*
+             | "Mila X, baqaya Y" -- the message that stops next month's
+             | argument before it starts (#customers.whatsapp).
+             |
+             | ⚠️ AFTER refresh(), because the balance on the model is a cache
+             | over the ledger and the payment has just moved it. Sent from the
+             | stale copy it would tell the customer they still owe what they
+             | have only now paid, which is the one thing a receipt for money
+             | must never do.
+             */
+            ->with('whatsapp', $this->features->enabled(FeatureRegistry::CUSTOMERS_WHATSAPP)
+                ? $this->messages->receivedLink($customer, $entry->amount())
+                : null);
     }
 
     /**

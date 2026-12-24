@@ -2,6 +2,21 @@
 
     <x-flash />
 
+    @if (session('whatsapp'))
+        {{-- ⚠️ The payment is ALREADY recorded. This button only opens WhatsApp
+             on this device with the confirmation ready -- nothing is sent from
+             the server, and the wording says so. --}}
+        <div class="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+            <p class="min-w-0 flex-1 text-sm text-emerald-800 dark:text-emerald-300/90">
+                Payment recorded. Send the customer a confirmation — how much came in and what is left —
+                so next month's conversation starts from the same number.
+            </p>
+            <a href="{{ session('whatsapp') }}" target="_blank" rel="noopener" class="btn btn-primary shrink-0">
+                <x-icon name="mail" class="h-4 w-4" /> Confirm on WhatsApp
+            </a>
+        </div>
+    @endif
+
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <a href="{{ route('app.customers.index') }}" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
             <x-icon name="arrow-left" class="h-4 w-4" /> Back to customers

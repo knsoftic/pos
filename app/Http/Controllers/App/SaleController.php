@@ -7,7 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\CustomerMessageService;
+use App\Services\FeatureService;
 use App\Services\SaleService;
+use App\Support\FeatureRegistry;
 use App\Support\Format;
 use App\Support\PermissionRegistry;
 use App\Support\Qr;
@@ -31,7 +34,11 @@ use Illuminate\View\View;
  */
 class SaleController extends Controller
 {
-    public function __construct(protected SaleService $sales) {}
+    public function __construct(
+        protected SaleService $sales,
+        protected CustomerMessageService $messages,
+        protected FeatureService $features,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -99,6 +106,17 @@ class SaleController extends Controller
         return view('app.sales.show', [
             'sale' => $sale,
             'canSeeProfit' => $request->user()->can(PermissionRegistry::REPORTS_VIEW_PROFIT),
+            /*
+             | The receipt as a WhatsApp message (#customers.whatsapp).
+             |
+             | Null for a walk-in, for a customer whose number cannot be read,
+             | and for a plan without the feature -- in each case no button is
+             | drawn at all, because one that opens an empty chat looks exactly
+             | like one that worked.
+             */
+            'receiptLink' => $this->features->enabled(FeatureRegistry::CUSTOMERS_WHATSAPP)
+                ? $this->messages->receiptLink($sale)
+                : null,
         ]);
     }
 

@@ -8,6 +8,7 @@ use App\Exceptions\FeatureUnavailableException;
 use App\Models\Branch;
 use App\Models\CashSession;
 use App\Models\Customer;
+use App\Models\PosCounter;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -15,7 +16,9 @@ use App\Models\SalePayment;
 use App\Models\Stock;
 use App\Support\BranchContext;
 use App\Support\FeatureRegistry;
+use App\Support\PermissionRegistry;
 use App\Support\TenantContext;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -117,12 +120,35 @@ class SaleService
                 'pos_counter_id' => $counterId,
                 'cash_session_id' => $session?->id,
                 'customer_id' => $customer?->id,
-                'invoice_no' => $this->nextInvoiceNumber($branchId),
+                /*
+                 | ⚠️ An offline sale brings its own number, from a reserved
+                 | series nothing else can mint. It has to: the running number
+                 | is COUNT(*) + 1 over this table, and a till with no
+                 | connection cannot know that count.
+                 |
+                 | `offlineInvoiceNumber()` does not trust what it is handed --
+                 | it checks the shape and the counter before letting it
+                 | through, so a client can never mint into the main sequence.
+                 */
+                'invoice_no' => isset($data['offline_invoice_no'])
+                    ? $this->offlineInvoiceNumber((string) $data['offline_invoice_no'], $counterId)
+                    : $this->nextInvoiceNumber($branchId),
                 // #91: one cart, one sale, however many times the request
                 // arrives. The unique index is what actually enforces it.
                 'idempotency_key' => $data['idempotency_key'] ?? null,
                 'status' => SaleStatus::Completed,
-                'sold_at' => now(),
+                /*
+                 | ⚠️ WHEN THE SALE HAPPENED, not when it reached us. A till
+                 | offline all afternoon would otherwise stamp every sale with
+                 | the moment the connection returned -- and the day's takings
+                 | would land in one minute, with the cash session, the Z
+                 | report and the day's profit all wrong.
+                 |
+                 | The device's clock is not trusted beyond reason: anything
+                 | ahead of now, or older than the queue could plausibly be,
+                 | is clamped in resolveSoldAt().
+                 */
+                'sold_at' => $this->resolveSoldAt($data['sold_at'] ?? null),
                 'sale_date' => $data['sale_date'] ?? now()->toDateString(),
                 'subtotal' => $totals['subtotal'],
                 'discount_total' => $totals['discount_total'],
@@ -713,6 +739,79 @@ class SaleService
         }
 
         return round(round($amount / $step) * $step, 2);
+    }
+
+    /**
+     * Accept -- or refuse -- an invoice number minted by an offline till.
+     *
+     * ⚠️ THE CLIENT'S STRING IS NEVER TRUSTED. Two things are checked, and
+     * both matter:
+     *
+     *   the SHAPE   OFF-<counter code>-<digits>. Without this an offline
+     *               device could hand us "INV-202612-00007" and mint into the
+     *               books' main sequence, where a repeated or invented number
+     *               is the kind of thing an auditor asks about.
+     *
+     *   the COUNTER the code must be the till this user is actually signed in
+     *               to. Otherwise one offline device could mint numbers in
+     *               another till's series, and the two would collide on the
+     *               day they both came back.
+     *
+     * Uniqueness itself is left to the unique index, which is the only thing
+     * that can enforce it under concurrency.
+     */
+    protected function offlineInvoiceNumber(string $supplied, ?int $counterId): string
+    {
+        abort_if(
+            ! Auth::guard('web')->user()?->can(PermissionRegistry::POS_OFFLINE),
+            403,
+            'This account may not send in offline sales.',
+        );
+
+        $code = $counterId === null
+            ? null
+            : PosCounter::query()->whereKey($counterId)->value('code');
+
+        abort_if(blank($code), 422, 'An offline sale has to say which till rang it up.');
+
+        $prefix = (string) config('pos.invoice.offline_prefix', 'OFF');
+        $expected = '/^'.preg_quote($prefix.'-'.$code.'-', '/').'\d{1,10}$/';
+
+        abort_unless(
+            preg_match($expected, $supplied) === 1,
+            422,
+            'That invoice number is not in this till\'s offline series.',
+        );
+
+        return $supplied;
+    }
+
+    /**
+     * When the sale actually happened.
+     *
+     * ⚠️ A DEVICE'S CLOCK IS NOT EVIDENCE. Till machines in shops are often
+     * hours or years out -- a flat CMOS battery leaves one sitting in 2016 --
+     * and a sale stamped 2016 disappears from every report the shop reads.
+     *
+     * So the time is taken when it is plausible and clamped when it is not:
+     * never in the future, never older than the window a queue could sit in.
+     * A clamped time is wrong by minutes; an unchecked one is wrong by years.
+     */
+    protected function resolveSoldAt(mixed $soldAt): Carbon
+    {
+        if (blank($soldAt)) {
+            return now();
+        }
+
+        try {
+            $at = Carbon::parse($soldAt);
+        } catch (\Throwable) {
+            return now();
+        }
+
+        $oldest = now()->subDays((int) config('pos.offline.max_queue_days', 7));
+
+        return $at->greaterThan(now()) || $at->lessThan($oldest) ? now() : $at;
     }
 
     /**

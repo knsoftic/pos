@@ -12,6 +12,15 @@
                 <x-icon name="printer" class="h-4 w-4" /> Receipt
             </a>
 
+            @if ($receiptLink)
+                {{-- ⚠️ "on WhatsApp", not "send": the shopkeeper's own WhatsApp
+                     opens with the text ready and THEY press send. Nothing
+                     leaves this server. --}}
+                <a href="{{ $receiptLink }}" target="_blank" rel="noopener" class="btn btn-secondary">
+                    <x-icon name="mail" class="h-4 w-4" /> Receipt on WhatsApp
+                </a>
+            @endif
+
             @if ($sale->status === \App\Enums\SaleStatus::Completed && Route::has('app.returns.create'))
                 @can(\App\Support\PermissionRegistry::SALES_RETURN)
                     @unless ($sale->isFullyReturned())
