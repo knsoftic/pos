@@ -16,7 +16,10 @@
     reading them speaks. The answers come from the same reports the screens
     draw — there is no second definition of "today's sale" anywhere.
 --}}
-@if (auth()->user()?->isOwner())
+{{-- Not on the till (#9): its Pay button sits at the very bottom of the
+     cart, exactly where this button floats, and the till is a place to work,
+     not to chat. Every other page has it. --}}
+@if (auth()->user()?->isOwner() && ! request()->routeIs('app.pos.*'))
     <div
         x-data="shopAssistant()"
         x-init="init()"

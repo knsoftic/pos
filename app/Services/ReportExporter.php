@@ -135,6 +135,12 @@ class ReportExporter
         // no export at all.
         $pdf->setPaper('a4', count($report['columns']) > 5 ? 'landscape' : 'portrait');
 
+        // #10: embed only the letters the report actually uses. Without this
+        // every PDF carried the whole DejaVu Sans font — ~880 KB for a page
+        // of figures, which is slow to send over a shop's mobile data and
+        // fills a WhatsApp chat. The text and layout are identical.
+        $pdf->setOption('enable_font_subsetting', true);
+
         return $pdf->download($this->filename($report, 'pdf'));
     }
 

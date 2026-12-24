@@ -205,11 +205,33 @@ class ProductService
                 }
             }
 
+            /*
+             | What actually changed, from what to what (#177). "Ali updated
+             | Cola" is half an answer — the owner's next question is always
+             | "the price? from how much?". Bookkeeping columns are left out;
+             | a picture is noted as changed, not dumped as a file path.
+             */
+            $after = array_diff_key($product->getDirty(), array_flip(['slug', 'updated_at', 'image_path']));
+            $before = [];
+
+            foreach (array_keys($after) as $field) {
+                $before[$field] = $product->getRawOriginal($field);
+            }
+
+            if ($product->isDirty('image_path')) {
+                $before['picture'] = $product->getRawOriginal('image_path') ? 'yes' : 'none';
+                $after['picture'] = $product->image_path ? 'new picture' : 'removed';
+            }
+
             $product->save();
 
             $this->syncVariants($product, $variants);
 
-            $this->audit->log('product.updated', $product, "Product \"{$product->name}\" updated.", ['sku' => $product->sku]);
+            $this->audit->log('product.updated', $product, "Product \"{$product->name}\" updated.", [
+                'sku' => $product->sku,
+                'before' => $before,
+                'after' => $after,
+            ]);
 
             return $product;
         });

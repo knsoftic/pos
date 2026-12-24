@@ -13,40 +13,6 @@
 
     <x-flash />
 
-    {{-- ═══════════════════ sales still on this machine ══════════════════
-         ⚠️ LOUD AND PERMANENT ON PURPOSE. Until these reach the server they
-         exist in ONE browser on ONE machine: no backup reaches them, because
-         they never arrived anywhere a backup looks. The machine dying, its
-         storage being cleared, or somebody opening the till in a private
-         window takes that money with it.
-
-         A quiet badge would let a shop close up with eleven sales still
-         sitting here. This is the one thing on the till that is allowed to
-         shout. --}}
-    <template x-if="queued > 0">
-        <div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 dark:border-rose-500/50 dark:bg-rose-500/10">
-            <div class="min-w-0 flex-1">
-                <p class="font-semibold text-rose-800 dark:text-rose-300">
-                    <span x-text="queued"></span> sale(s) are still only on this computer.
-                </p>
-                <p class="mt-0.5 text-sm text-rose-700 dark:text-rose-300/80">
-                    They have not reached the server yet, so nothing can restore them if this machine is
-                    lost. Do not close up or clear this browser until the number reaches zero.
-                </p>
-            </div>
-
-            <button type="button" class="btn btn-primary shrink-0" @click="syncQueue()" :disabled="syncing">
-                <x-icon name="refresh" class="h-4 w-4" />
-                <span x-text="syncing ? 'Sending…' : 'Send now'"></span>
-            </button>
-        </div>
-    </template>
-
-    <template x-if="offline && ! online">
-        <div class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-            No connection. Selling continues and each sale is kept here until the line comes back.
-        </div>
-    </template>
 
     <div
         x-data="till({
@@ -54,6 +20,7 @@
             recent: @js($recent),
             customers: @js($customers),
             paymentMethods: @js($paymentMethods),
+            methodLabels: @js($methodLabels),
             showQr: false,
             creditMethod: @js($creditMethod),
             cashMethods: @js($cashMethods),
@@ -79,6 +46,46 @@
         @keydown.window="shortcut($event)"
         class="grid grid-cols-1 gap-4 lg:grid-cols-12"
     >
+
+        {{-- ⚠️ These two banners used to sit ABOVE this element — outside the
+             till's Alpine component, where `queued` and `offline` do not
+             exist. They threw a ReferenceError on every load and never
+             showed: the one warning that money is still only on this
+             computer was silent. Inside the grid now, full width. --}}
+        {{-- ═══════════════════ sales still on this machine ══════════════════
+             ⚠️ LOUD AND PERMANENT ON PURPOSE. Until these reach the server they
+             exist in ONE browser on ONE machine: no backup reaches them, because
+             they never arrived anywhere a backup looks. The machine dying, its
+             storage being cleared, or somebody opening the till in a private
+             window takes that money with it.
+
+             A quiet badge would let a shop close up with eleven sales still
+             sitting here. This is the one thing on the till that is allowed to
+             shout. --}}
+        <template x-if="queued > 0">
+            <div class="flex flex-wrap items-center gap-3 rounded-2xl lg:col-span-12 border-2 border-rose-300 bg-rose-50 p-4 dark:border-rose-500/50 dark:bg-rose-500/10">
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold text-rose-800 dark:text-rose-300">
+                        <span x-text="queued"></span> sale(s) are still only on this computer.
+                    </p>
+                    <p class="mt-0.5 text-sm text-rose-700 dark:text-rose-300/80">
+                        They have not reached the server yet, so nothing can restore them if this machine is
+                        lost. Do not close up or clear this browser until the number reaches zero.
+                    </p>
+                </div>
+
+                <button type="button" class="btn btn-primary shrink-0" @click="syncQueue()" :disabled="syncing">
+                    <x-icon name="refresh" class="h-4 w-4" />
+                    <span x-text="syncing ? 'Sending…' : 'Send now'"></span>
+                </button>
+            </div>
+        </template>
+
+        <template x-if="offline && ! online">
+            <div class="rounded-2xl border border-amber-300 lg:col-span-12 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                No connection. Selling continues and each sale is kept here until the line comes back.
+            </div>
+        </template>
 
         {{-- ═══════════════════════════ LEFT: categories (#14, #148) ═══════ --}}
         <aside class="lg:col-span-2">
@@ -161,12 +168,15 @@
                             <span class="line-clamp-2 text-sm font-medium text-slate-900 dark:text-white" x-text="product.name"></span>
                             <span class="mt-1 text-xs text-slate-400" x-text="product.sku"></span>
 
-                            <span class="mt-auto flex items-end justify-between gap-2 pt-2">
-                                <span class="font-semibold tabular-nums text-slate-900 dark:text-white"
+                            {{-- #8: the price never breaks across lines ("Rs" above
+                                 "240.00" read as two numbers); when the card is narrow
+                                 the stock count wraps underneath instead. --}}
+                            <span class="mt-auto flex flex-wrap items-end justify-between gap-x-2 pt-2">
+                                <span class="whitespace-nowrap font-semibold tabular-nums text-slate-900 dark:text-white"
                                       x-text="priceLabel(product)"></span>
                                 <span x-show="product.tracks_stock" x-cloak
                                       :class="product.stock > 0 ? 'text-slate-400' : 'text-rose-500'"
-                                      class="text-xs tabular-nums"
+                                      class="whitespace-nowrap text-xs tabular-nums"
                                       x-text="product.stock > 0 ? product.stock + ' left' : 'none'"></span>
                             </span>
                         </span>
@@ -193,27 +203,105 @@
             <div class="card sticky top-4 flex max-h-[calc(100vh-2rem)] flex-col">
 
                 {{-- Till status (#139) --}}
-                @if ($requiresSession && $session === null)
+                @if ($session === null && $canOpenTill)
+                    @if ($requiresSession)
+                        <div class="border-b border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+                            <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">The till is closed</p>
+                            <p class="mt-1 text-xs text-amber-700/90 dark:text-amber-300/80">
+                                This shop records a cash session for every sale, so the drawer has to be counted in first.
+                            </p>
+                            <form method="POST" action="{{ route('app.pos.session.open') }}" class="mt-3 flex gap-2">
+                                @csrf
+                                <input name="opening_float" type="number" step="0.01" min="0" required
+                                       placeholder="Opening float" class="input !py-2 text-sm" />
+                                <button type="submit" class="btn btn-primary !py-2 text-sm whitespace-nowrap">Open till</button>
+                            </form>
+                        </div>
+                    @else
+                        {{-- ⚠️ Offered even when the shop does not REQUIRE a session.
+                             This used to appear only when it was required — so on
+                             the default setting a shop that had paid for the cash
+                             register had no way to open a till at all. --}}
+                        <details class="border-b border-slate-100 px-4 py-2 text-xs dark:border-slate-800">
+                            <summary class="cursor-pointer text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
+                                Till not open — count the drawer in
+                            </summary>
+                            <form method="POST" action="{{ route('app.pos.session.open') }}" class="mt-2 flex gap-2">
+                                @csrf
+                                <input name="opening_float" type="number" step="0.01" min="0" required
+                                       placeholder="Opening float" class="input !py-1.5 text-sm" />
+                                <button type="submit" class="btn btn-secondary !py-1.5 text-sm whitespace-nowrap">Open till</button>
+                            </form>
+                            @if ($canCloseTill)
+                                <a href="{{ route('app.pos.sessions') }}" class="mt-2 inline-block text-slate-500 hover:underline dark:text-slate-400">Till history</a>
+                            @endif
+                        </details>
+                    @endif
+                @elseif ($session === null && $requiresSession)
+                    {{-- The shop needs a counted drawer before selling, and this
+                         person is not the one who counts it. Say so, rather than
+                         showing a form the server would refuse. --}}
                     <div class="border-b border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
                         <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">The till is closed</p>
                         <p class="mt-1 text-xs text-amber-700/90 dark:text-amber-300/80">
-                            This shop records a cash session for every sale, so the drawer has to be counted in first.
+                            Somebody who may open the till has to count the drawer in before selling can start.
                         </p>
-                        <form method="POST" action="{{ route('app.pos.session.open') }}" class="mt-3 flex gap-2">
-                            @csrf
-                            <input name="opening_float" type="number" step="0.01" min="0" required
-                                   placeholder="Opening float" class="input !py-2 text-sm" />
-                            <button type="submit" class="btn btn-primary !py-2 text-sm whitespace-nowrap">Open till</button>
-                        </form>
                     </div>
                 @elseif ($session !== null)
-                    <div class="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 text-xs dark:border-slate-800">
-                        <span class="text-slate-500 dark:text-slate-400">
-                            Till open since {{ $session->opened_at->format('H:i') }}
-                        </span>
-                        <span class="tabular-nums text-slate-600 dark:text-slate-300">
-                            {{ money($session->expectedCash(), true) }} in the drawer
-                        </span>
+                    <div class="border-b border-slate-100 px-4 py-2 text-xs dark:border-slate-800">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-slate-500 dark:text-slate-400">
+                                Till open since {{ \App\Support\Format::time($session->opened_at) }}
+                            </span>
+                            <span class="tabular-nums text-slate-600 dark:text-slate-300">
+                                {{ money($session->expectedCash(), true) }} in the drawer
+                            </span>
+                        </div>
+
+                        {{-- <details> rather than Alpine: closing the drawer is the
+                             one thing on this screen that has to work even if the
+                             page's JavaScript did not arrive. --}}
+                        <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                            <details class="group">
+                                <summary class="cursor-pointer text-brand-600 hover:underline dark:text-brand-400">Paid in / out</summary>
+                                <form method="POST" action="{{ route('app.pos.session.movement') }}" class="mt-2 space-y-2">
+                                    @csrf
+                                    <div class="flex gap-2">
+                                        <select name="direction" class="input !py-1.5 text-sm">
+                                            <option value="out">Paid out</option>
+                                            <option value="in">Paid in</option>
+                                        </select>
+                                        <input name="amount" type="number" step="0.01" min="0.01" required
+                                               placeholder="Amount" class="input !py-1.5 text-sm" />
+                                    </div>
+                                    <input name="reason" type="text" maxlength="200" required
+                                           placeholder="What for — e.g. tea, float top-up" class="input !py-1.5 text-sm" />
+                                    <button type="submit" class="btn btn-secondary w-full !py-1.5 text-sm">Record</button>
+                                </form>
+                            </details>
+
+                            @if ($canCloseTill)
+                                <details class="group">
+                                    <summary class="cursor-pointer text-rose-600 hover:underline dark:text-rose-400">Close till</summary>
+                                    <form method="POST" action="{{ route('app.pos.session.close') }}" class="mt-2 space-y-2"
+                                          data-confirm="Close the till with this count?"
+                                          data-confirm-body="The difference is stamped as it stands now and cannot be changed later.">
+                                        @csrf
+                                        <p class="text-slate-500 dark:text-slate-400">
+                                            Count the notes and coins in the drawer and enter the total. The system
+                                            already knows what <strong>should</strong> be there — it will tell you
+                                            if you are over or short.
+                                        </p>
+                                        <input name="counted_cash" type="number" step="0.01" min="0" required
+                                               placeholder="Cash counted" class="input !py-1.5 text-sm" />
+                                        <input name="notes" type="text" maxlength="500"
+                                               placeholder="Notes (optional)" class="input !py-1.5 text-sm" />
+                                        <button type="submit" class="btn btn-primary w-full !py-1.5 text-sm">Count and close</button>
+                                    </form>
+                                </details>
+                                <a href="{{ route('app.pos.sessions') }}" class="text-slate-500 hover:underline dark:text-slate-400">History</a>
+                            @endif
+                        </div>
                     </div>
                 @endif
 
@@ -366,7 +454,7 @@
                         <div class="flex items-center gap-2">
                             <select x-model="tender.method" class="input !py-2 text-sm">
                                 <template x-for="m in paymentMethods" :key="m">
-                                    <option :value="m" x-text="headline(m)"></option>
+                                    <option :value="m" x-text="methodLabels[m] || headline(m)"></option>
                                 </template>
                             </select>
                             <input x-model.number="tender.amount" type="number" step="0.01" min="0"
@@ -827,6 +915,7 @@
 
                         this.paying = false;
                         this.done = data.sale;
+                        this.takeFromShelves(payload.lines);
                     } catch (e) {
                         /*
                          | ⚠️ THE NETWORK IS GONE -- and this branch is the
@@ -846,6 +935,7 @@
                                 const queued = await this.queueSale(payload);
 
                                 this.paying = false;
+                                this.takeFromShelves(payload.lines);
                                 this.done = {
                                     invoice_no: queued.offline_invoice_no,
                                     total: this.total,
@@ -868,6 +958,36 @@
                         this.error = 'Could not reach the server. Nothing was charged — try again.';
                     } finally {
                         this.busy = false;
+                    }
+                },
+
+                /*
+                 | #5: the cards' "N left" used to stay where they were after
+                 | a sale — the database was right, the screen was not, and a
+                 | cashier selling the last two would see "2 left" until the
+                 | page was reloaded. The same product can sit in favourites,
+                 | recent AND search results as separate copies, so every copy
+                 | is brought down. Mirrors what the server just did; the next
+                 | search or reload brings the authoritative figure anyway.
+                 */
+                takeFromShelves(lines) {
+                    const lists = [this.favourites, this.recent, this.results].filter(Array.isArray);
+
+                    for (const line of lines) {
+                        for (const list of lists) {
+                            for (const product of list) {
+                                if (product.id !== line.product_id || ! product.tracks_stock) continue;
+
+                                if (typeof product.stock === 'number') {
+                                    product.stock = Math.round((product.stock - line.quantity) * 10000) / 10000;
+                                }
+
+                                const variant = (product.variants || []).find(v => v.id === line.variant_id);
+                                if (variant && typeof variant.stock === 'number') {
+                                    variant.stock = Math.round((variant.stock - line.quantity) * 10000) / 10000;
+                                }
+                            }
+                        }
                     }
                 },
 

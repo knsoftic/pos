@@ -89,7 +89,7 @@
                                     Ref {{ $entry->reference_no }} ·
                                 @endif
                                 @if ($entry->payment_method)
-                                    {{ Str::headline($entry->payment_method) }} ·
+                                    {{ \App\Support\PaymentMethods::label($entry->payment_method) }} ·
                                 @endif
                                 {{ $entry->user?->name ?? 'System' }}
                             </p>

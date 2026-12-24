@@ -3,6 +3,7 @@
 namespace App\Http\Requests\App;
 
 use App\Services\PurchaseService;
+use App\Support\PaymentMethods;
 use App\Support\PermissionRegistry;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,7 +34,7 @@ class PurchaseReceiveRequest extends FormRequest
             'received_date' => ['nullable', 'date', 'before_or_equal:today'],
 
             'pay_now' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
-            'payment_method' => ['nullable', Rule::in(config('subscription.payment_methods', []))],
+            'payment_method' => ['nullable', Rule::in(PaymentMethods::money())],
             'payment_reference_no' => ['nullable', 'string', 'max:60'],
         ];
     }

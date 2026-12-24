@@ -91,7 +91,7 @@
                 </div>
                 <div>
                     <dt class="text-xs text-slate-400">Sold at</dt>
-                    <dd class="font-medium text-slate-800 dark:text-slate-200">{{ $sale->sold_at?->format('d M Y, H:i') }}</dd>
+                    <dd class="font-medium text-slate-800 dark:text-slate-200">{{ \App\Support\Format::dateTime($sale->sold_at) }}</dd>
                 </div>
                 <div>
                     <dt class="text-xs text-slate-400">Branch</dt>
@@ -106,7 +106,7 @@
 
         @if ($sale->status === \App\Enums\SaleStatus::Voided)
             <p class="mt-4 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-                Voided {{ $sale->voided_at?->format('d M Y, H:i') }} — {{ $sale->void_reason }}
+                Voided {{ \App\Support\Format::dateTime($sale->voided_at) }} — {{ $sale->void_reason }}
             </p>
         @endif
     </div>

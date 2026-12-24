@@ -260,6 +260,28 @@ class OfflineSyncTest extends PosScreenTest
             ->assertStatus(422);
     }
 
+    public function test_the_unsent_sales_warning_lives_inside_the_till(): void
+    {
+        /*
+         | ⚠️ The "N sale(s) are still only on this computer" banner and the
+         | "No connection" banner were placed ABOVE the till's Alpine
+         | component, where `queued` and `offline` do not exist. Every load
+         | threw a ReferenceError and neither banner could ever appear — the
+         | one warning that money has not reached the server was silent.
+         |
+         | A view test cannot run Alpine, so it checks the thing that broke:
+         | both banners come AFTER the component opens.
+         */
+        $this->setUpBusiness();
+
+        $html = $this->actingAs($this->owner)->get(route('app.pos.index'))->assertOk()->getContent();
+
+        $till = strpos($html, 'x-data="till(');
+        $this->assertNotFalse($till);
+        $this->assertGreaterThan($till, strpos($html, 'x-if="queued &gt; 0"') ?: strpos($html, 'x-if="queued > 0"'));
+        $this->assertGreaterThan($till, strpos($html, 'x-if="offline &amp;&amp; ! online"') ?: strpos($html, 'x-if="offline && ! online"'));
+    }
+
     /** A user in this shop with every POS permission EXCEPT the named one. */
     protected function userWithout(string $permission): User
     {

@@ -62,6 +62,7 @@
         ['label' => 'Reports',      'icon' => 'reports',     'route' => 'app.reports.index', 'feature' => FeatureRegistry::REPORTS_BASIC, 'permission' => PermissionRegistry::REPORTS_VIEW],
         ['label' => 'Employees',    'icon' => 'employees',   'route' => 'app.employees.index', 'feature' => FeatureRegistry::TEAM_MULTI_USER, 'permission' => PermissionRegistry::EMPLOYEES_VIEW],
         ['label' => 'Roles',        'icon' => 'shield',      'route' => 'app.roles.index',     'feature' => FeatureRegistry::TEAM_ROLES, 'permission' => PermissionRegistry::ROLES_MANAGE],
+        ['label' => 'Activity log', 'icon' => 'history',     'route' => 'app.activity.index',  'feature' => FeatureRegistry::TEAM_ACTIVITY_LOG, 'permission' => PermissionRegistry::AUDIT_VIEW],
         ['label' => 'Branches',     'icon' => 'branches',    'route' => 'app.branches.index',  'feature' => null, 'permission' => PermissionRegistry::BRANCHES_VIEW],
         ['label' => 'POS Counters', 'icon' => 'counter',     'route' => 'app.counters.index',  'feature' => FeatureRegistry::POS_TERMINAL, 'permission' => PermissionRegistry::POS_COUNTERS_MANAGE],
         ['label' => 'Billing',      'icon' => 'credit-card', 'route' => 'app.billing.index',   'feature' => null, 'permission' => null],
@@ -498,7 +499,9 @@
         @endif
 
         {{-- Content --}}
-        <main class="flex-1 p-4 sm:p-6">
+        {{-- #9: room under the last button so the owner's floating assistant
+             never sits on top of "Save" or "Record return". --}}
+        <main @class(['flex-1 p-4 sm:p-6', 'pb-24 sm:pb-24' => auth()->user()?->isOwner() && ! request()->routeIs('app.pos.*')])>
             {{ $slot }}
         </main>
 

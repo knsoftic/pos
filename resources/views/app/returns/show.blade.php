@@ -128,7 +128,7 @@
                             <dt class="text-slate-500 dark:text-slate-400">
                                 Handed back
                                 @if ($return->refund_method)
-                                    <span class="text-xs text-slate-400">({{ Str::headline($return->refund_method) }})</span>
+                                    <span class="text-xs text-slate-400">({{ \App\Support\PaymentMethods::label($return->refund_method) }})</span>
                                 @endif
                             </dt>
                             <dd class="tabular-nums font-medium text-rose-600 dark:text-rose-400">

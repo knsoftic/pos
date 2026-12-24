@@ -66,7 +66,7 @@
                         <dt class="text-slate-500 dark:text-slate-400">Drafted by</dt>
                         <dd class="text-right text-slate-700 dark:text-slate-300">
                             {{ $transfer->creator?->name ?? '—' }}
-                            <span class="block text-xs text-slate-400">{{ $transfer->created_at?->format('d M Y H:i') }}</span>
+                            <span class="block text-xs text-slate-400">{{ \App\Support\Format::dateTime($transfer->created_at) }}</span>
                         </dd>
                     </div>
 
@@ -75,7 +75,7 @@
                             <dt class="text-slate-500 dark:text-slate-400">Sent by</dt>
                             <dd class="text-right text-slate-700 dark:text-slate-300">
                                 {{ $transfer->sender?->name ?? '—' }}
-                                <span class="block text-xs text-slate-400">{{ $transfer->sent_at->format('d M Y H:i') }}</span>
+                                <span class="block text-xs text-slate-400">{{ \App\Support\Format::dateTime($transfer->sent_at) }}</span>
                             </dd>
                         </div>
                     @endif
@@ -85,7 +85,7 @@
                             <dt class="text-slate-500 dark:text-slate-400">Received by</dt>
                             <dd class="text-right text-slate-700 dark:text-slate-300">
                                 {{ $transfer->receiver?->name ?? '—' }}
-                                <span class="block text-xs text-slate-400">{{ $transfer->received_at->format('d M Y H:i') }}</span>
+                                <span class="block text-xs text-slate-400">{{ \App\Support\Format::dateTime($transfer->received_at) }}</span>
                             </dd>
                         </div>
                     @endif
@@ -94,7 +94,7 @@
                         <div class="flex justify-between gap-3">
                             <dt class="text-slate-500 dark:text-slate-400">Cancelled</dt>
                             <dd class="text-right text-slate-700 dark:text-slate-300">
-                                {{ $transfer->cancelled_at->format('d M Y H:i') }}
+                                {{ \App\Support\Format::dateTime($transfer->cancelled_at) }}
                                 <span class="block text-xs text-slate-400">{{ $transfer->cancellation_reason }}</span>
                             </dd>
                         </div>

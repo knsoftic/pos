@@ -29,6 +29,8 @@ use App\Support\TenantContext;
 use Database\Seeders\FeatureSeeder;
 use Database\Seeders\LimitSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 /**
@@ -145,6 +147,57 @@ class SalesBookTest extends TestCase
         }
 
         return $sale;
+    }
+
+    // ============================================ the shop's own clock (#153)
+
+    public function test_a_late_night_sale_shows_on_the_shops_own_day(): void
+    {
+        /*
+         | ⚠️ THE BUG THIS PINS: seventeen places in the app printed stored
+         | times with ->format(), which prints UTC. Pakistan is five hours
+         | ahead, so a sale rung up at 2:30 in the morning in Karachi was
+         | shown on the PREVIOUS day in the sales book — and the till's
+         | "open since" clock was five hours behind the wall.
+         |
+         | Stored in UTC is right. Shown in UTC is not.
+         */
+        $this->setUpBusiness();
+        $this->actingAs($this->owner);
+
+        $this->business->forceFill(['timezone' => 'Asia/Karachi'])->save();
+
+        $sale = $this->sell($this->stocked(price: 70));
+
+        // 21:30 UTC on the 24th is 02:30 on the 25th in Karachi.
+        $sale->forceFill(['sold_at' => Carbon::parse('2026-12-24 21:30:00', 'UTC')])->saveQuietly();
+
+        $this->actingAs($this->owner)->get(route('app.sales.show', $sale))
+            ->assertOk()
+            ->assertSee('25 Dec 2026')
+            ->assertSee('02:30')
+            ->assertDontSee('24 Dec 2026, 21:30');
+    }
+
+    public function test_no_view_prints_a_stored_time_in_utc(): void
+    {
+        /*
+         | A sweep, not a spot check: the bug was found in one screen and
+         | existed in six. ->format() on a *_at attribute prints UTC, which is
+         | the right answer roughly nowhere. Format::date / time / dateTime
+         | convert to the shop's timezone first — use them.
+         */
+        $offenders = [];
+
+        foreach (File::allFiles(resource_path('views/app')) as $file) {
+            foreach (explode("\n", $file->getContents()) as $n => $line) {
+                if (preg_match('/_at\??->format\(/', $line)) {
+                    $offenders[] = $file->getRelativePathname().':'.($n + 1);
+                }
+            }
+        }
+
+        $this->assertSame([], $offenders, 'Stored times printed in UTC: '.implode(', ', $offenders));
     }
 
     // ================================================== the book (#21)

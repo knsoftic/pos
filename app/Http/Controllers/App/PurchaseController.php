@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
+use App\Support\PaymentMethods;
 use App\Support\PermissionRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -86,7 +87,7 @@ class PurchaseController extends Controller
 
         return view('app.purchases.show', [
             'purchase' => $purchase,
-            'paymentMethods' => config('subscription.payment_methods', []),
+            'paymentMethods' => PaymentMethods::money(),
             'canSeeCost' => $request->user()->can(PermissionRegistry::PRODUCTS_VIEW_COST),
         ]);
     }

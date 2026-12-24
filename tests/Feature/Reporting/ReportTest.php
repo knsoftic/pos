@@ -597,6 +597,18 @@ class ReportTest extends TestCase
 
         $response->assertOk();
         $this->assertStringStartsWith('%PDF-', $response->getContent());
+
+        /*
+         | #10: a one-line report was ~880 KB, because the whole DejaVu Sans
+         | font went into every file. Only the letters used are embedded now.
+         | The ceiling is generous on purpose — this is here to catch the
+         | whole font coming back, not to police a few kilobytes.
+         */
+        $this->assertLessThan(
+            200 * 1024,
+            strlen($response->getContent()),
+            'A one-line report PDF should not carry a whole font.',
+        );
     }
 
     public function test_paid_formats_follow_the_plan_and_csv_does_not(): void

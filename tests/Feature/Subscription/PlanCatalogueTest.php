@@ -6,6 +6,7 @@ use App\Enums\BillingCycle;
 use App\Models\Plan;
 use App\Support\FeatureRegistry;
 use App\Support\LimitRegistry;
+use App\Support\PermissionRegistry;
 use Database\Seeders\FeatureSeeder;
 use Database\Seeders\LimitSeeder;
 use Database\Seeders\PlanSeeder;
@@ -344,6 +345,7 @@ class PlanCatalogueTest extends TestCase
         }
 
         $source = '';
+        $checks = '';
 
         foreach ([base_path('app'), base_path('routes'), base_path('resources/views')] as $dir) {
             $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir));
@@ -353,12 +355,56 @@ class PlanCatalogueTest extends TestCase
                     continue;
                 }
 
-                // The registry defines the constants; it does not gate on them.
-                if ($file->getFilename() === 'FeatureRegistry.php') {
+                /*
+                 | ⚠️ Neither registry gates anything — they DEFINE. The
+                 | permission registry in particular names a feature on every
+                 | permission ('feature' => FeatureRegistry::X), and reading
+                 | that as a gate is exactly how three features passed this
+                 | test while having no screen at all: stock take, the
+                 | activity log, and closing the till. Each had a permission
+                 | anchored to it; none of those permissions was checked
+                 | anywhere. A name on a shelf is not a lock on a door.
+                 */
+                if (in_array($file->getFilename(), ['FeatureRegistry.php', 'PermissionRegistry.php'], true)) {
                     continue;
                 }
 
-                $source .= file_get_contents($file->getPathname());
+                $contents = file_get_contents($file->getPathname());
+                $source .= $contents;
+
+                // Role presets GRANT permissions; granting is not checking.
+                if ($file->getFilename() !== 'RoleService.php') {
+                    $checks .= $contents;
+                }
+            }
+        }
+
+        /*
+         | A permission gates its feature only if something actually asks for
+         | it: the constant, a `permission:` route middleware, or a can() /
+         | @can() on the raw code. `can()` asks the plan as well as the role —
+         | every permission carries its feature — so a checked permission IS
+         | a gate on that feature.
+         */
+        $anchoredByACheck = [];
+
+        foreach ((new \ReflectionClass(PermissionRegistry::class))->getConstants() as $name => $code) {
+            if (! is_string($code) || ! PermissionRegistry::exists($code)) {
+                continue;
+            }
+
+            $feature = PermissionRegistry::featureFor($code);
+
+            if ($feature === null) {
+                continue;
+            }
+
+            $checked = preg_match('/(?:PermissionRegistry|P)::'.preg_quote($name, '/').'\b/', $checks)
+                || str_contains($checks, 'permission:'.$code)
+                || preg_match('/can\(\s*[\'"]'.preg_quote($code, '/').'[\'"]/', $checks);
+
+            if ($checked) {
+                $anchoredByACheck[$feature] = true;
             }
         }
 
@@ -379,7 +425,8 @@ class PlanCatalogueTest extends TestCase
              | hides things, which is the worst direction for this file.
              */
             $gated = preg_match('/(?:FeatureRegistry|F)::'.preg_quote($name, '/').'\b/', $source)
-                || str_contains($source, 'feature:'.$code);
+                || str_contains($source, 'feature:'.$code)
+                || isset($anchoredByACheck[$code]);
 
             if ($gated) {
                 $found[] = $code;

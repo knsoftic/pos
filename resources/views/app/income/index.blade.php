@@ -84,7 +84,7 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3">
-                                <span class="badge-slate">{{ Str::headline((string) $income->payment_method) }}</span>
+                                <span class="badge-slate">{{ \App\Support\PaymentMethods::label((string) $income->payment_method) }}</span>
                                 @if ($income->hasAttachment())
                                     <a href="{{ Storage::disk(config('uploads.receipts.disk'))->url($income->attachment_path) }}"
                                        target="_blank" rel="noopener"

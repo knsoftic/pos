@@ -159,7 +159,7 @@
                                     {{ $sale->invoice_no }}
                                 </a>
                                 <p class="text-xs text-slate-400">
-                                    {{ $sale->sold_at?->format('d M Y, H:i') }}
+                                    {{ \App\Support\Format::dateTime($sale->sold_at) }}
                                     @if ($seesEverything && $sale->seller)
                                         · {{ $sale->seller->name }}
                                     @endif

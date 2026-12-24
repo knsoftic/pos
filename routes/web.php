@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\PlanRequestController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\SystemNotificationController;
+use App\Http\Controllers\App\ActivityLogController;
 use App\Http\Controllers\App\BarcodeLabelController;
 use App\Http\Controllers\App\BillingController;
 use App\Http\Controllers\App\BranchController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\App\SaleReturnController;
 use App\Http\Controllers\App\SearchController;
 use App\Http\Controllers\App\SettingsController;
 use App\Http\Controllers\App\ShopAssistantController;
+use App\Http\Controllers\App\StockCountController;
 use App\Http\Controllers\App\StockTransferController;
 use App\Http\Controllers\App\SupplierController;
 use App\Http\Controllers\App\TaxRateController;
@@ -191,6 +193,15 @@ Route::middleware('tenant.app')
             Route::delete('counters/{counter}', [PosCounterController::class, 'destroy'])->name('counters.destroy');
         });
 
+        // ---- activity log (#61, #177) ---------------------------------------
+        // ⚠️ Sold on Professional as "see who changed what, and when", and the
+        // trail has been written all along — but there was no screen for the
+        // shop to read it, and `audit.view` was checked nowhere. Read-only:
+        // the trail is append-only, and nothing here may change it.
+        Route::get('activity', [ActivityLogController::class, 'index'])
+            ->middleware(['feature:team.activity_log', 'permission:audit.view'])
+            ->name('activity.index');
+
         // ---- roles & permissions (#51) -------------------------------------
         Route::middleware('permission:roles.manage')->group(function () {
             Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
@@ -275,6 +286,14 @@ Route::middleware('tenant.app')
 
         Route::post('inventory/adjust', [InventoryController::class, 'adjust'])
             ->middleware('permission:inventory.adjust')->name('inventory.adjust');
+
+        // Stock take (#30). ⚠️ Sold on Professional with no screen behind it
+        // until a browser sweep found it. Every difference becomes a
+        // `stock_take` movement in the ledger — nothing is overwritten.
+        Route::middleware(['feature:inventory.stock_take', 'permission:inventory.stock_count'])->group(function () {
+            Route::get('inventory/count', [StockCountController::class, 'create'])->name('inventory.count');
+            Route::post('inventory/count', [StockCountController::class, 'store'])->name('inventory.count.store');
+        });
 
         // ---- stock transfers (#32) ------------------------------------------
         // One permission covers the whole workflow; WHICH end of a transfer a
@@ -422,8 +441,37 @@ Route::middleware('tenant.app')
                 Route::post('customers', [PosController::class, 'quickCustomer'])->name('customers.store');
                 Route::post('favourites/{product}', [PosController::class, 'toggleFavourite'])->name('favourites.toggle');
 
-                Route::post('session', [PosController::class, 'openSession'])
-                    ->middleware('feature:accounting.cash_register')->name('session.open');
+                /*
+                | The drawer (#139, #46).
+                |
+                | ⚠️ These used to stop at OPEN. The service could close a till,
+                | count it and stamp the over/short — but no route reached it,
+                | so a shop sold "cash register" on Starter could start a day
+                | and never end one. Reconciling the drawer is the whole point
+                | of the feature, and it was the part nobody could get to.
+                |
+                | Open and close each carry their own permission, because they
+                | are different trust: anyone on the till may start the day,
+                | but counting the drawer and signing off a shortfall is the
+                | owner's or a supervisor's job.
+                */
+                Route::middleware('feature:accounting.cash_register')->group(function () {
+                    Route::post('session', [PosController::class, 'openSession'])
+                        ->middleware('permission:pos.open_register')->name('session.open');
+
+                    Route::post('session/close', [PosController::class, 'closeSession'])
+                        ->middleware('permission:pos.close_register')->name('session.close');
+
+                    // Every day's count, kept. "Rs 50 short" is said once at
+                    // closing; this is where it is still there next week.
+                    Route::get('sessions', [PosController::class, 'sessions'])
+                        ->middleware('permission:pos.close_register')->name('sessions');
+
+                    // Paid in / paid out — the float top-up, the window cleaner.
+                    // Every one is audit-logged with its reason.
+                    Route::post('session/movement', [PosController::class, 'cashMovement'])
+                        ->name('session.movement');
+                });
             });
 
         /*

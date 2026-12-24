@@ -126,6 +126,14 @@ class ShopAssistantTest extends TestCase
             ->assertSee('shopAssistant()', escape: false);
     }
 
+    public function test_it_stays_off_the_till(): void
+    {
+        // #9: the till's Pay button sits exactly where this button floats.
+        $this->actingAs($this->owner)->get(route('app.pos.index'))
+            ->assertOk()
+            ->assertDontSee('shopAssistant()', escape: false);
+    }
+
     // ═════════════════════════════════════════════════════ the answers
 
     public function test_it_opens_with_a_greeting_and_the_questions(): void

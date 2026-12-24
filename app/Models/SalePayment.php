@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\ProtectsFinancialRecords;
+use App\Support\PaymentMethods;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -60,7 +61,7 @@ class SalePayment extends Model
 
     public function label(): string
     {
-        return str($this->method)->headline()->toString();
+        return PaymentMethods::label($this->method);
     }
 
     /**

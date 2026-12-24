@@ -45,14 +45,14 @@
                         </div>
                         <div>
                             <dt class="text-[11px] uppercase tracking-wide text-slate-400">Started</dt>
-                            <dd class="mt-0.5 tabular-nums text-slate-700 dark:text-slate-300">{{ $subscription->starts_at?->format('d M Y') ?? '—' }}</dd>
+                            <dd class="mt-0.5 tabular-nums text-slate-700 dark:text-slate-300">{{ (\App\Support\Format::date($subscription->starts_at) ?: '—') }}</dd>
                         </div>
                         <div>
                             <dt class="text-[11px] uppercase tracking-wide text-slate-400">
                                 {{ $subscription->neverExpires() ? 'Expiry' : 'Renews on' }}
                             </dt>
                             <dd class="mt-0.5 tabular-nums text-slate-700 dark:text-slate-300">
-                                {{ $subscription->neverExpires() ? 'Never' : ($subscription->ends_at?->format('d M Y') ?? '—') }}
+                                {{ $subscription->neverExpires() ? 'Never' : ((\App\Support\Format::date($subscription->ends_at) ?: '—')) }}
                             </dd>
                             @if ($daysRemaining !== null)
                                 <dd @class([
@@ -76,14 +76,14 @@
 
                     @if ($onTrial && $subscription->trial_ends_at)
                         <p class="mt-4 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
-                            You are on a free trial until <strong>{{ $subscription->trial_ends_at->format('d M Y') }}</strong>.
+                            You are on a free trial until <strong>{{ \App\Support\Format::date($subscription->trial_ends_at) }}</strong>.
                             Everything you enter now is kept when you move onto a paid plan.
                         </p>
                     @endif
 
                     @if ($isInGrace)
                         <p class="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-                            Your plan ran out on <strong>{{ $subscription->ends_at?->format('d M Y') }}</strong>. You have
+                            Your plan ran out on <strong>{{ \App\Support\Format::date($subscription->ends_at) }}</strong>. You have
                             <strong>{{ $graceDaysRemaining }}</strong> grace day(s) left before access changes.
                         </p>
                     @endif
@@ -166,7 +166,7 @@
                             @forelse ($payments as $payment)
                                 <tr>
                                     <td class="td whitespace-nowrap text-slate-600 dark:text-slate-300">
-                                        {{ $payment->paid_at?->format('d M Y') ?? $payment->created_at?->format('d M Y') }}
+                                        {{ (\App\Support\Format::date($payment->paid_at ?? $payment->created_at)) }}
                                     </td>
                                     <td class="td text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ $payment->formattedAmount() }}</td>
                                     <td class="td text-slate-600 dark:text-slate-300">{{ $payment->methodLabel() }}</td>
@@ -204,8 +204,8 @@
                                     @endif
                                 </span>
                                 <span class="text-xs tabular-nums text-slate-400">
-                                    {{ $row->starts_at?->format('d M Y') }} –
-                                    {{ $row->ends_at?->format('d M Y') ?? 'never' }}
+                                    {{ \App\Support\Format::date($row->starts_at) }} –
+                                    {{ (\App\Support\Format::date($row->ends_at) ?: 'never') }}
                                 </span>
                             </li>
                         @endforeach

@@ -11,6 +11,7 @@ use App\Services\PlanLimitService;
 use App\Services\SupplierLedgerService;
 use App\Services\SupplierService;
 use App\Support\LimitRegistry;
+use App\Support\PaymentMethods;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -87,7 +88,7 @@ class SupplierController extends Controller
             'totals' => $this->ledger->totals($supplier, $from, $to),
             'from' => $from,
             'to' => $to,
-            'paymentMethods' => config('subscription.payment_methods', []),
+            'paymentMethods' => PaymentMethods::money(),
         ]);
     }
 

@@ -286,7 +286,7 @@
                                         <select name="payment_method" class="input !py-2 text-sm">
                                             <option value="">Method</option>
                                             @foreach ($paymentMethods as $method)
-                                                <option value="{{ $method }}">{{ Str::headline($method) }}</option>
+                                                <option value="{{ $method }}">{{ \App\Support\PaymentMethods::label($method) }}</option>
                                             @endforeach
                                         </select>
                                     @endif
@@ -342,7 +342,7 @@
                                     <select name="payment_method" class="input !py-2 text-sm">
                                         <option value="">Method</option>
                                         @foreach ($paymentMethods as $method)
-                                            <option value="{{ $method }}">{{ Str::headline($method) }}</option>
+                                            <option value="{{ $method }}">{{ \App\Support\PaymentMethods::label($method) }}</option>
                                         @endforeach
                                     </select>
                                 @endif

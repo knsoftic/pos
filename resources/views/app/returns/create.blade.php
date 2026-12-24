@@ -177,7 +177,7 @@
                         @foreach ($paymentMethods as $method)
                             @continue($method === config('pos.credit_method'))
                             <option value="{{ $method }}" @selected(old('refund_method', 'cash') === $method)>
-                                {{ Str::headline($method) }}
+                                {{ \App\Support\PaymentMethods::label($method) }}
                             </option>
                         @endforeach
                     </select>

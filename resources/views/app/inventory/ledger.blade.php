@@ -188,8 +188,8 @@
                         @forelse ($movements as $movement)
                             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                 <td class="px-5 py-3 text-slate-500 dark:text-slate-400">
-                                    <p>{{ $movement->created_at?->format('d M Y') }}</p>
-                                    <p class="text-xs text-slate-400">{{ $movement->created_at?->format('H:i') }}</p>
+                                    <p>{{ \App\Support\Format::date($movement->created_at) }}</p>
+                                    <p class="text-xs text-slate-400">{{ \App\Support\Format::time($movement->created_at) }}</p>
                                 </td>
                                 <td class="px-5 py-3">
                                     <span class="{{ $movement->type->badgeClass() }}">{{ $movement->type->label() }}</span>

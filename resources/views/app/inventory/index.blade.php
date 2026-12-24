@@ -91,6 +91,13 @@
                             <x-icon name="calendar" class="h-4 w-4" /> Batches &amp; expiry
                         </a>
                     @endif
+                    {{-- `can()` asks the plan as well as the role, so this only
+                         appears where stock take is both sold and allowed. --}}
+                    @can(\App\Support\PermissionRegistry::INVENTORY_STOCK_TAKE)
+                        <a href="{{ route('app.inventory.count', array_filter(['branch' => $filters['branch']])) }}" class="btn btn-ghost">
+                            <x-icon name="check-circle" class="h-4 w-4" /> Stock count
+                        </a>
+                    @endcan
                     @if (array_filter($filters))
                         <a href="{{ route('app.inventory.index') }}" class="btn btn-ghost">Clear</a>
                     @endif

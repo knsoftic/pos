@@ -6,6 +6,7 @@ use App\Enums\SaleStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\PosCheckoutRequest;
 use App\Http\Requests\App\PosSyncRequest;
+use App\Models\CashSession;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\PosCounter;
@@ -15,6 +16,7 @@ use App\Services\CashSessionService;
 use App\Services\CustomerService;
 use App\Services\InventoryService;
 use App\Services\SaleService;
+use App\Support\PaymentMethods;
 use App\Support\PermissionRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -76,7 +78,16 @@ class PosController extends Controller
 
             'session' => $this->cashSessions->currentFor($user->branch_id, $user->pos_counter_id),
             'requiresSession' => (bool) config('pos.require_cash_session', false),
-            'paymentMethods' => (array) config('pos.payment_methods', []),
+            /*
+             | `can()` asks the plan AND the role in one go — each permission
+             | carries the feature it rides on — so a shop without the cash
+             | register feature sees neither button, and a cashier who may
+             | open the day still cannot sign off its shortfall.
+             */
+            'canOpenTill' => $user->can(PermissionRegistry::POS_OPEN_REGISTER),
+            'canCloseTill' => $user->can(PermissionRegistry::POS_CLOSE_REGISTER),
+            'paymentMethods' => PaymentMethods::till(),
+            'methodLabels' => PaymentMethods::labels(PaymentMethods::till()),
 
             // The shop's own wallet or bank code, if they have uploaded one
             // (#57). Shown full-screen at the till for a customer to scan.
@@ -406,6 +417,98 @@ class PosController extends Controller
         ]);
 
         return back()->with('success', 'Till opened.');
+    }
+
+    /**
+     * Count the drawer and close the till (#139).
+     *
+     * The service does the arithmetic and STAMPS the result — expected,
+     * counted, over or short — so a sale voided next week cannot quietly
+     * rewrite last night's shortfall. This only carries the count in and the
+     * verdict back out.
+     *
+     * ⚠️ The verdict is said in words as well as a number. "−350.00" is a
+     * figure somebody has to interpret at the end of a long day; "350.00 short"
+     * is the thing they need to know.
+     */
+    public function closeSession(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'counted_cash' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $user = $request->user();
+        $session = $this->cashSessions->currentFor($user->branch_id, $user->pos_counter_id);
+
+        abort_if($session === null, 422, 'There is no open till to close.');
+
+        $closed = $this->cashSessions->close($session, (float) $validated['counted_cash'], $validated['notes'] ?? null);
+
+        $difference = (float) $closed->difference;
+
+        $verdict = match (true) {
+            abs($difference) < 0.005 => 'The drawer balances exactly.',
+            $difference < 0 => money(abs($difference), true).' short.',
+            default => money($difference, true).' over.',
+        };
+
+        return back()->with(
+            abs($difference) < 0.005 ? 'success' : 'error',
+            sprintf(
+                'Till closed. Expected %s, counted %s — %s',
+                money($closed->expected_cash, true),
+                money($closed->counted_cash, true),
+                $verdict,
+            ),
+        );
+    }
+
+    /**
+     * Every till, newest first, with what it should have held and what it did.
+     *
+     * The over/short is said once, in red, at closing — and then the page
+     * reloads. This is where it still is next week, when somebody asks why
+     * Tuesday was 500 down. Branch-scoped like every other cash record.
+     */
+    public function sessions(): View
+    {
+        return view('app.pos.sessions', [
+            'sessions' => CashSession::query()
+                ->with(['user:id,name', 'branch:id,name', 'counter:id,name'])
+                ->newestFirst()
+                ->paginate(25),
+        ]);
+    }
+
+    /** Money in or out of the drawer that is not a sale (#46). */
+    public function cashMovement(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'direction' => ['required', 'in:in,out'],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            // ⚠️ Required. A paid-out with no reason is the first thing anyone
+            // asks about when the drawer is short, and nobody remembers by then.
+            'reason' => ['required', 'string', 'max:200'],
+        ]);
+
+        $user = $request->user();
+        $session = $this->cashSessions->currentFor($user->branch_id, $user->pos_counter_id);
+
+        abort_if($session === null, 422, 'Open the till first.');
+
+        $this->cashSessions->recordMovement(
+            $session,
+            (float) $validated['amount'],
+            $validated['reason'],
+            $validated['direction'] === 'in',
+        );
+
+        return back()->with('success', sprintf(
+            '%s %s recorded.',
+            $validated['direction'] === 'in' ? 'Paid in' : 'Paid out',
+            money((float) $validated['amount'], true),
+        ));
     }
 
     // ------------------------------------------------------------- internals

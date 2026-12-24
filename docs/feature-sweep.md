@@ -11,6 +11,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ### 1. Stock take — Professional plan par bik raha hai, screen maujood hi nahi
 
+> ✅ **Theek ho gaya.** Inventory → "Stock count": branch aur category chun kar shelf par jo gina wo likhein. Har farq stock ledger mein `stock_take` movement ban jata hai, kuch overwrite nahi hota. Khaali line chhod di jati hai, zero nahi samjhi jati. Ginti ko us number se milaya jata hai jo sheet **kholte waqt** tha, is liye ginti ke dauran hui sale "ghaib maal" nahi banti. Tests: `tests/Feature/Inventory/StockCountTest.php`.
+
 | | |
 |---|---|
 | **Kya hua** | `inventory.stock_take` Professional (Rs 5,000) mein "shamil" hai. Koi screen, koi route, koi service nahi. |
@@ -22,6 +24,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ### 2. Activity log — Professional plan par bik raha hai, dukaan ke liye koi screen nahi
 
+> ✅ **Theek ho gaya.** Sidebar mein "Activity log": kaun, kya, kab — dukaan ke waqt mein. Insaan, kaam ki qism, tareekh aur search se filter hota hai. Product edit ab **purani → nayi** value likhta hai (pehle sirf SKU likhta tha): *"Selling Price: ~~70.00~~ → 75"*. Jis role ko cost dekhne ki ijazat nahi, use log mein bhi cost ki raqam nahi dikhti. Doosri dukaan ya operator ki entries kabhi nahi dikhtin. Tests: `tests/Feature/Team/ActivityLogTest.php`.
+
 | | |
 |---|---|
 | **Kya hua** | `team.activity_log` Professional mein "shamil". Tenant app mein koi activity log screen nahi. |
@@ -31,6 +35,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 | **Zaroorat** | 🔴 **Foran** |
 
 ### 3. Cash register — till khulta hai, band nahi hota
+
+> ✅ **Theek ho gaya.** POS par ab "Paid in / out", "Close till" aur "History". Band karte waqt saaf alfaaz mein: *"Expected Rs 1,850, counted Rs 1,800 — Rs 50.00 short."* Cashier till khol sakta hai, band nahi (wohi jo role mein pehle se likha tha, ab check bhi hota hai). Till history mein har din ka hisaab mehfooz. Browser mein poora din chala kar dekha. Tests: `tests/Feature/Sales/TillCloseTest.php`.
 
 | | |
 |---|---|
@@ -42,6 +48,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 | **Zaroorat** | 🔴 **Foran** — Starter (Rs 3,000) par bik raha hai |
 
 ### 4. Integrity check customer/supplier ke ghalat balance ko pakad hi nahi sakta
+
+> ✅ **Theek ho gaya** (commit `f2af61f`). Check ab entries ka jama karta hai. Naya test bigaar **pehle** karta hai phir nayi sale — purane code par chala kar dekha: fail; naye par: pass.
 
 | | |
 |---|---|
@@ -56,6 +64,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ### 4b. Purani rows ka `balance_after` repair ke baad bhi ghalat rehta hai
 
+> ✅ **Theek ho gaya** — #4 ke saath. `recalculate()` ab har row ka running balance tarteeb se dobara likhta hai.
+
 | | |
 |---|---|
 | **Kya hua** | `recalculate()` sirf cache theek karta hai. Jo rows bigaar ke baad post huin (jaise `INV-202612-00008`, `balance_after = 2,640`), un ka chalta hua balance ghalat hi rehta hai. |
@@ -69,6 +79,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ### 5. POS ke cards sale ke baad apni "left" ginti update nahi karte
 
+> ✅ **Theek ho gaya.** Sale (online ya offline) ke baad favourites, recent aur search, teeno fehriston ke cards ki ginti ghat jati hai.
+
 | | |
 |---|---|
 | **Kya hua** | Cola 500ml "121 left". 2 bechi. Card ab bhi "121 left". Database mein **119** (sahi) — sirf screen purani. Reload par 119. |
@@ -78,6 +90,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 | **Zaroorat** | 🟡 Jald |
 
 ### 6. Customer dropdown mein do "Walk-in"
+
+> ✅ **Theek ho gaya.** DemoSeeder ab "Walk-in Customer" ka record nahi banata. (Pehle se bane local demo record ko haath nahi lagaya.)
 
 | | |
 |---|---|
@@ -89,6 +103,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ### 7. Payment methods mein Easypaisa nahi, aur "Jazzcash" ki spelling
 
+> ✅ **Theek ho gaya.** Default fehrist mein JazzCash aur Easypaisa shamil. Naam brand ki spelling mein (`App\Support\PaymentMethods::label`). Har dukaan Settings → Payment se apni fehrist badal sakti hai.
+
 | | |
 |---|---|
 | **Kya hua** | Methods: Cash, Card, Jazzcash, Credit. |
@@ -97,6 +113,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 | **Zaroorat** | ⚪ Chhota |
 
 ### 9. Floating assistant ka button forms ke main button par chadh jata hai
+
+> ✅ **Theek ho gaya.** Har page ke neeche jagah chhodi gayi taake aakhri button us ke neeche na aaye. POS par ye button nahi dikhta, kyunki wahan Pay ka button bilkul usi jagah hota hai.
 
 | | |
 |---|---|
@@ -109,6 +127,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ### 10. Har PDF ~880 KB — chand lines ki report ke liye bhi
 
+> ✅ **Theek ho gaya.** Font subsetting on: PDF mein sirf wohi harf jate hain jo report mein hain. Test 200 KB ki had rakhta hai.
+
 | | |
 |---|---|
 | **Kya hua** | Sales summary PDF: 881 KB. Profit summary: 880 KB. Chhoti si report, bhari file. |
@@ -120,6 +140,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ### 7b. Payment methods do jagah do alag fehristen
 
+> ✅ **Theek ho gaya.** Customer, supplier aur purchase ki payment ab dukaan ki fehrist parhti hai, operator ki billing fehrist nahi. Operator apni billing ke tareeqe badle to dukaan ke forms nahi toot-te. Tests: `tests/Feature/Sales/PaymentMethodsTest.php`.
+
 | | |
 |---|---|
 | **Kya hua** | **Purchase** par methods: Bank Transfer, Card, Cash, Jazzcash, **Easypaisa**, Other. **POS sale** par: Cash, Card, Jazzcash, Credit — **Easypaisa nahi**. |
@@ -128,6 +150,8 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 | **Zaroorat** | 🟡 Jald — #7 ka hissa |
 
 ### 8. POS card par qeemat do lines mein toot jati hai
+
+> ✅ **Theek ho gaya.** Qeemat ab kabhi nahi toot-ti. Card tang ho to "N left" neeche chala jata hai.
 
 | | |
 |---|---|
@@ -152,21 +176,68 @@ Har masle ke saath: **kya hua · kahan · kyun · kaise theek ho sakta hai · ki
 
 ---
 
+## 🔴 Kaam karte hue mile — pehle wali fehrist mein nahi thay
+
+### 11. Saare waqt UTC mein chhap rahe thay — 5 ghante peeche
+
+> ✅ **Theek ho gaya.**
+
+| | |
+|---|---|
+| **Kya hua** | Till khola 08:28 par, screen ne kaha *"Till open since 03:28"*. |
+| **Kahan** | 6 views mein 17 jagah — sales book, sale ki detail, billing, stock ledger, transfers, POS |
+| **Kyun** | `->format('H:i')` seedha UTC chhapta hai. App mein `Format::date/time/dateTime` pehle se maujood tha jo dukaan ke timezone mein badalta hai — in jagahon par istemal nahi hua tha. |
+| **Asar** | Raat 2:30 ki sale (Karachi) sales book mein **pichhle din** ki dikhti thi. |
+| **Test** | Aadhi raat wali sale sahi din par dikhe; aur aik "sweep" test jo kisi bhi view mein `_at->format(` milne par fail ho — purane view par chala kar dekha: fail. |
+
+### 12. Chaar tareekhein har update par khud ko mita deti thin
+
+> ✅ **Theek ho gaya** — aur bigra hua data wapas asli tareekhon par.
+
+| | |
+|---|---|
+| **Kya hua** | Till history ne dikhaya: khula **13:31**, band **08:31** — khulna band hone ke 5 ghante **baad**. |
+| **Kyun** | MySQL/MariaDB (jab `explicit_defaults_for_timestamp` OFF ho) table ke pehle NOT NULL `timestamp` ko **khud** `ON UPDATE CURRENT_TIMESTAMP` de deta hai. Migration mein likha nahi, nazar nahi aata. Har update par column database ki apni ghari (local, UTC nahi) se likh diya jata. |
+| **Kahan** | `cash_sessions.opened_at` (har cash sale session update karti hai — yani **hamesha** bigra), `subscriptions.starts_at` (har status/plan badalne par), `sale_payments.received_at` (sirf insert hoti hai, abhi nuqsan nahi — magar jaal bichha tha), `announcement_dismissals.dismissed_at` |
+| **Theek kaise** | Migration `2026_12_24_100001`: pehle dekhti hai column mein ye clause hai bhi ya nahi; ho to explicit default de kar hata deti hai. **Sirf usi server par** data repair: till ka asli waqt `created_at` se; subscription ki asli shuru tareekh audit log se (assigned → likhi hui tareekh, renewed → pichhli `ends_at`, baqi → banne ka waqt). Jis server par ye bug tha hi nahi, wahan data ko haath nahi lagta. |
+| **Local par natija** | Till 08:28 wapas; demo subscription `2026-12-24` → asli `2026-09-01`. |
+| **Test** | Poore schema mein koi column `ON UPDATE` na rakhe (migration ke baghair chala kar dekha: chaaron pakde gaye); aur din bhar ki sales ke baad bhi till ka khulne ka waqt na badle. |
+| **Live** | Deploy ke waqt dekhna hai ke live server par ye clause hai ya nahi. |
+
+### 13. Offline ki chetavni kabhi dikhti hi nahi thi
+
+> ✅ **Theek ho gaya.**
+
+| | |
+|---|---|
+| **Kya hua** | POS kholte hi console mein do errors: `queued is not defined`, `offline is not defined`. |
+| **Kyun** | Offline mode ke dono banners (*"N sale(s) are still only on this computer"* aur *"No connection"*) POS ke Alpine component ke **bahar** rakhe gaye thay, jahan ye variables hain hi nahi. |
+| **Asar** | Jo wahid chetavni batati hai ke paise abhi server tak nahi pahunche, wo **kabhi nahi dikhti thi.** Dukaandar browser saaf kar deta to woh sales ghayab ho jatin, aur use pata bhi na chalta. Offline sales khud sahi jama aur sync hoti thin, sirf chetavni gum thi. |
+| **Theek kaise** | Dono banners component ke andar, poori chaurai mein. Test purane view par chala kar dekha: fail. |
+| **Live** | Commit `7449fca` se live par bhi yahi tha. Deploy ke baad theek ho jayega. |
+
+---
+
 ## Khulasa — kya pehle theek karna chahiye
 
 | # | Masla | Zaroorat | Kaam |
 |---|---|---|---|
-| 1 | Stock take bik raha hai, bana nahi | 🔴 | Plan se nikalein, ya banayein |
-| 2 | Activity log bik raha hai, screen nahi | 🔴 | Screen banayein — data pehle se jama ho raha hai |
-| 3 | Till khulta hai, band nahi hota | 🔴 | Route + screen; service pehle se bana hai |
-| 4 | Integrity check udhaar ki bigaar nahi pakadta | 🔴 | Aik line + aik test |
-| 4b | Repair ke baad purana running balance ghalat | 🟡 | #4 ke saath |
-| 5 | POS cards ki "left" ginti purani rehti hai | 🟡 | Sale ke baad grid refresh |
-| 9 | Chat button forms ke button par chadhta hai | 🟡 | Forms par chhupayein |
-| 7 / 7b | Easypaisa nahi, do alag fehristen | 🟡 | Aik fehrist |
-| 6 | Do "Walk-in" | ⚪ | Sirf demo data |
-| 8 | Qeemat do lines mein | ⚪ | `nowrap` |
-| 10 | PDF 880 KB | ⚪ | Aik setting |
+| 1 | ~~Stock take bik raha hai, bana nahi~~ | ✅ | Count sheet → ledger |
+| 2 | ~~Activity log bik raha hai, screen nahi~~ | ✅ | Screen + before → after |
+| 3 | ~~Till khulta hai, band nahi hota~~ | ✅ | Close, paid in/out, history |
+| 4 | ~~Integrity check udhaar ki bigaar nahi pakadta~~ | ✅ | Entries ka jama |
+| 4b | ~~Repair ke baad purana running balance ghalat~~ | ✅ | Har row dobara |
+| 11 | ~~Waqt UTC mein (5 ghante peeche)~~ | ✅ | 17 jagah `Format::` |
+| 12 | ~~Tareekhein update par khud mit jati thin~~ | ✅ | Migration + data wapas |
+| 13 | ~~Offline ki chetavni kabhi nahi dikhti thi~~ | ✅ | Banners component ke andar |
+| 5 | ~~POS cards ki "left" ginti purani rehti hai~~ | ✅ | Sale ke baad ghat-ti hai |
+| 9 | ~~Chat button forms ke button par chadhta hai~~ | ✅ | Jagah + POS se hataya |
+| 7 / 7b | ~~Easypaisa nahi, do alag fehristen~~ | ✅ | Aik fehrist, sahi naam |
+| 6 | ~~Do "Walk-in"~~ | ✅ | Demo seeder |
+| 8 | ~~Qeemat do lines mein~~ | ✅ | `nowrap` |
+| 10 | ~~PDF 880 KB~~ | ✅ | Font subsetting |
+
+> ✅ **Test ka chhed band:** `PlanCatalogueTest` ab permission par likhe feature ke naam ko tabhi "gated" maanta hai jab wo permission waqai kahin check hoti ho (route middleware, `can()` ya constant). Dono registries aur role presets ko "check" nahi gina jata.
 
 ⚠️ **#1–#3 ke baare mein aik baat jo kehni zaroori hai:** ye teenon plans ki "honesty" wale test se guzar gaye thay, kyunki wo test kisi feature ko "bana hua" maan leta hai agar kisi permission mein us ka naam likha ho — chahe wo permission khud kahin check na hota ho. **Wo test maine likha tha, aur us ka ye chhed meri ghalti hai.** Is ko theek karna #1–#3 ke saath zaroori hai, warna agli dafa bhi aisa hi kuch guzar jayega.
 

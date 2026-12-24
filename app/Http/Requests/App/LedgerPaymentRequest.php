@@ -3,6 +3,7 @@
 namespace App\Http\Requests\App;
 
 use App\Models\Supplier;
+use App\Support\PaymentMethods;
 use App\Support\PermissionRegistry;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,7 +36,7 @@ class LedgerPaymentRequest extends FormRequest
             // refund, which is a different entry with a different name.
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999'],
 
-            'payment_method' => ['nullable', Rule::in(config('subscription.payment_methods', []))],
+            'payment_method' => ['nullable', Rule::in(PaymentMethods::money())],
             'reference_no' => ['nullable', 'string', 'max:60'],
             'description' => ['nullable', 'string', 'max:255'],
 

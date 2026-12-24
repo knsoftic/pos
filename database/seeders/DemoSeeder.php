@@ -186,12 +186,10 @@ class DemoSeeder extends Seeder
                 'description' => 'Two damaged cases returned',
             ]);
 
-            // A walk-in: cash only, nothing outstanding.
-            $customers->create([
-                'name' => 'Walk-in Customer',
-                'phone' => '—',
-                'notes' => 'The default account for cash sales.',
-            ]);
+            // ⚠️ No "Walk-in Customer" record (#6). The till already offers
+            // "Walk-in customer" as the no-account choice; a customer RECORD of
+            // the same name put two identical lines in the dropdown, and a
+            // cashier who picked the record started an account for strangers.
 
             // One in credit, from a deposit.
             $deposit = $customers->create([

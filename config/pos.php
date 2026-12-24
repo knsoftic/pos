@@ -95,12 +95,19 @@ return [
     | hands, it is the customer's account being charged, so it needs a customer
     | and it goes through the customer ledger rather than the drawer.
     |
-    | Shops add their own here — JazzCash, EasyPaisa, a local wallet — without a
-    | deploy, which is the whole point of it being config.
+    | JazzCash and Easypaisa are on by default: they are how a large share of
+    | customers in Pakistan actually pay, and a till without them sends that
+    | money down "Other". Each shop edits its own list under Settings →
+    | Payment; this is only the starting point.
+    |
+    | ⚠️ This is the ONE list for the shop — the till, customer and supplier
+    | payments, purchases, expenses and income all read it through
+    | App\Support\PaymentMethods. The operator's `subscription.payment_methods`
+    | is about how shops pay the operator, and no shop screen reads it.
     */
     'payment_methods' => array_values(array_filter(array_map(
         'trim',
-        explode(',', (string) env('POS_PAYMENT_METHODS', 'cash,card,bank_transfer,qr,credit')),
+        explode(',', (string) env('POS_PAYMENT_METHODS', 'cash,card,bank_transfer,jazzcash,easypaisa,qr,credit')),
     ))),
 
     // Which of those settle into the cash drawer, and therefore count towards

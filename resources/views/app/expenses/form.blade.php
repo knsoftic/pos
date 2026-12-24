@@ -65,7 +65,7 @@
                     <select id="payment_method" name="payment_method" class="input">
                         @foreach ($paymentMethods as $method)
                             <option value="{{ $method }}" @selected(old('payment_method', $expense->payment_method ?? 'cash') === $method)>
-                                {{ Str::headline($method) }}
+                                {{ \App\Support\PaymentMethods::label($method) }}
                             </option>
                         @endforeach
                     </select>

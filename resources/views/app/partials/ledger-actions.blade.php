@@ -41,7 +41,7 @@
                         <option value="">Not stated</option>
                         @foreach ($paymentMethods as $method)
                             <option value="{{ $method }}" @selected(old('payment_method') === $method)>
-                                {{ Str::headline($method) }}
+                                {{ \App\Support\PaymentMethods::label($method) }}
                             </option>
                         @endforeach
                     </select>
