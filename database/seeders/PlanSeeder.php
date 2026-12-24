@@ -309,6 +309,19 @@ class PlanSeeder extends Seeder
         return [
             F::BRANCHES_MULTI_BRANCH,
             F::INVENTORY_TRANSFERS,
+
+            /*
+             | ⚠️ Selling with no connection is the one capability on this
+             | ladder that a shopkeeper understands in a single sentence --
+             | "net chala jaye to counter chalta rehta hai" -- and it is the
+             | reason the top tier is worth its price rather than being the
+             | same software with bigger numbers.
+             |
+             | It also carries real risk (see pos.offline in
+             | PermissionRegistry), so it belongs with shops large enough to
+             | have somebody responsible for the till.
+             */
+            F::POS_OFFLINE_MODE,
         ];
     }
 

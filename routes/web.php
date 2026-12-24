@@ -388,6 +388,21 @@ Route::middleware('tenant.app')
                 Route::post('checkout', [PosController::class, 'checkout'])
                     ->middleware('throttle:sale')->name('checkout');
 
+                /*
+                | The queue coming back after the connection returned.
+                |
+                | Inside the same POS group, so it carries the same plan and
+                | permission gates as selling itself — and PosSyncRequest adds
+                | `pos.offline` on top, because keeping the till alive with no
+                | connection is a separate thing to be trusted with.
+                |
+                | ⚠️ NOT throttled like checkout. A till back from an afternoon
+                | offline is SUPPOSED to arrive with a burst; rate-limiting the
+                | one request that rescues a day's takings would be exactly
+                | backwards. The batch is capped at 200 instead.
+                */
+                Route::post('sync', [PosController::class, 'sync'])->name('sync');
+
                 Route::post('hold', [PosController::class, 'hold'])->name('hold');
                 Route::get('holds/{sale}', [PosController::class, 'resumeHold'])->name('holds.resume');
                 Route::delete('holds/{sale}', [PosController::class, 'discardHold'])->name('holds.discard');

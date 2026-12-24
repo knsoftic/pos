@@ -6,7 +6,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-Bx5BmVM7.css",
+    "file": "assets/app-C-_FserJ.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -15,12 +15,19 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-C2Mk0HeO.js",
+    "file": "assets/app-DxSWPcuX.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "dynamicImports": [
-      "node_modules/apexcharts/dist/apexcharts.esm.js"
+      "node_modules/apexcharts/dist/apexcharts.esm.js",
+      "resources/js/pos-queue.js"
     ]
+  },
+  "resources/js/pos-queue.js": {
+    "file": "assets/pos-queue-BIJgO1xt.js",
+    "name": "pos-queue",
+    "src": "resources/js/pos-queue.js",
+    "isDynamicEntry": true
   }
 }

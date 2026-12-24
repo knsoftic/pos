@@ -13,6 +13,41 @@
 
     <x-flash />
 
+    {{-- ═══════════════════ sales still on this machine ══════════════════
+         ⚠️ LOUD AND PERMANENT ON PURPOSE. Until these reach the server they
+         exist in ONE browser on ONE machine: no backup reaches them, because
+         they never arrived anywhere a backup looks. The machine dying, its
+         storage being cleared, or somebody opening the till in a private
+         window takes that money with it.
+
+         A quiet badge would let a shop close up with eleven sales still
+         sitting here. This is the one thing on the till that is allowed to
+         shout. --}}
+    <template x-if="queued > 0">
+        <div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 dark:border-rose-500/50 dark:bg-rose-500/10">
+            <div class="min-w-0 flex-1">
+                <p class="font-semibold text-rose-800 dark:text-rose-300">
+                    <span x-text="queued"></span> sale(s) are still only on this computer.
+                </p>
+                <p class="mt-0.5 text-sm text-rose-700 dark:text-rose-300/80">
+                    They have not reached the server yet, so nothing can restore them if this machine is
+                    lost. Do not close up or clear this browser until the number reaches zero.
+                </p>
+            </div>
+
+            <button type="button" class="btn btn-primary shrink-0" @click="syncQueue()" :disabled="syncing">
+                <x-icon name="refresh" class="h-4 w-4" />
+                <span x-text="syncing ? 'Sending…' : 'Send now'"></span>
+            </button>
+        </div>
+    </template>
+
+    <template x-if="offline && ! online">
+        <div class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            No connection. Selling continues and each sale is kept here until the line comes back.
+        </div>
+    </template>
+
     <div
         x-data="till({
             favourites: @js($favourites),
@@ -24,6 +59,10 @@
             cashMethods: @js($cashMethods),
             rounding: {{ $rounding }},
             moneyFormat: @js($money),
+            offline: @js($offline),
+            queued: 0,
+            online: navigator.onLine,
+            syncing: false,
             canDiscount: {{ $canDiscount ? 'true' : 'false' }},
             discountCap: {{ $discountCap === null ? 'null' : $discountCap }},
             urls: {
@@ -36,6 +75,7 @@
                 favourites: @js(url('app/pos/favourites')),
             },
         })"
+        x-init="initOffline()"
         @keydown.window="shortcut($event)"
         class="grid grid-cols-1 gap-4 lg:grid-cols-12"
     >
@@ -442,6 +482,86 @@
             return {
                 ...config,
 
+                /*
+                 | The offline till wakes up here (#pos.offline_mode).
+                 |
+                 | ⚠️ Everything hangs off `offline` being present, and the
+                 | server only sends it when the plan includes the feature AND
+                 | this person holds pos.offline. A shop without it registers
+                 | no service worker and loads no queue.
+                 */
+                async initOffline() {
+                    if (! this.offline) return;
+
+                    this.online = navigator.onLine;
+
+                    if ('serviceWorker' in navigator) {
+                        // Scoped to the till. Nothing else is cached -- see
+                        // public/pos-offline.js for why.
+                        navigator.serviceWorker.register('/pos-offline.js', { scope: '/app/pos' })
+                            .catch(() => { /* No worker: selling still works, the screen just needs the line. */ });
+                    }
+
+                    this.queueApi = await window.loadPosQueue();
+                    this.queued = await this.queueApi.queue.count();
+
+                    window.addEventListener('online', () => { this.online = true; this.syncQueue(); });
+                    window.addEventListener('offline', () => { this.online = false; });
+
+                    // The line may already be back by the time the page loads.
+                    if (this.online) this.syncQueue();
+                },
+
+                /*
+                 | Send what is waiting.
+                 |
+                 | ⚠️ A refused sale is KEPT, not dropped. "That product was
+                 | deleted" needs a person, and throwing the sale away would
+                 | destroy the only record that the money was taken.
+                 */
+                async syncQueue() {
+                    if (! this.offline || this.syncing || ! this.queueApi) return;
+
+                    this.syncing = true;
+
+                    try {
+                        const result = await this.queueApi.flush(this.offline.syncUrl, this.csrf());
+                        this.queued = result.waiting;
+
+                        if (result.refused > 0) {
+                            window.alert(
+                                result.refused + ' sale(s) could not be sent and are still waiting. '
+                                + 'Open them with somebody who can fix the product or the customer.'
+                            );
+                        }
+                    } finally {
+                        this.syncing = false;
+                    }
+                },
+
+                /*
+                 | Keep a sale this machine could not send.
+                 |
+                 | The invoice number comes from this till's own reserved
+                 | series -- the ordinary one is COUNT(*) + 1 over a table we
+                 | cannot reach from here.
+                 */
+                async queueSale(payload) {
+                    const sale = {
+                        ...payload,
+                        offline_invoice_no: this.queueApi.queue.nextInvoiceNo(
+                            this.offline.prefix,
+                            this.offline.counterCode,
+                        ),
+                        sold_at: new Date().toISOString(),
+                    };
+
+                    await this.queueApi.queue.add(sale);
+                    this.queued = await this.queueApi.queue.count();
+
+                    return sale;
+                },
+
                 term: '',
                 categoryId: null,
                 results: null,
@@ -675,23 +795,26 @@
                     this.busy = true;
                     this.error = '';
 
+                    // One shape, whether it goes now or waits for the line.
+                    const payload = {
+                        idempotency_key: this.idempotencyKey,
+                        customer_id: this.customerId || null,
+                        lines: this.cart.map(l => ({
+                            product_id: l.product_id,
+                            variant_id: l.variant_id,
+                            quantity: l.quantity,
+                            unit_price: l.unit_price,
+                            discount_amount: l.discount_amount || 0,
+                            tax_rate: l.tax_rate || 0,
+                        })),
+                        payments: this.tenders.filter(t => t.amount > 0),
+                    };
+
                     try {
                         const res = await fetch(this.urls.checkout, {
                             method: 'POST',
                             headers: this.headers(),
-                            body: JSON.stringify({
-                                idempotency_key: this.idempotencyKey,
-                                customer_id: this.customerId || null,
-                                lines: this.cart.map(l => ({
-                                    product_id: l.product_id,
-                                    variant_id: l.variant_id,
-                                    quantity: l.quantity,
-                                    unit_price: l.unit_price,
-                                    discount_amount: l.discount_amount || 0,
-                                    tax_rate: l.tax_rate || 0,
-                                })),
-                                payments: this.tenders.filter(t => t.amount > 0),
-                            }),
+                            body: JSON.stringify(payload),
                         });
 
                         const data = await res.json();
@@ -705,6 +828,43 @@
                         this.paying = false;
                         this.done = data.sale;
                     } catch (e) {
+                        /*
+                         | ⚠️ THE NETWORK IS GONE -- and this branch is the
+                         | whole point of offline selling.
+                         |
+                         | For a till WITHOUT the feature, nothing was charged
+                         | and saying so is the right answer: a shopkeeper who
+                         | believes a sale went through when it did not will
+                         | hand over the goods for nothing.
+                         |
+                         | For a till WITH it, the sale is kept here and the
+                         | banner says how many are waiting. The customer is
+                         | served; the books catch up when the line does.
+                         */
+                        if (this.offline && this.queueApi) {
+                            try {
+                                const queued = await this.queueSale(payload);
+
+                                this.paying = false;
+                                this.done = {
+                                    invoice_no: queued.offline_invoice_no,
+                                    total: this.total,
+                                    offline: true,
+                                };
+
+                                return;
+                            } catch (queueError) {
+                                // ⚠️ Could not even write to this machine's own
+                                // storage -- private window, or the disk is
+                                // full. Saying "sale saved" here would be the
+                                // worst lie this screen could tell.
+                                this.error = 'No connection, and this sale could not be saved on this computer either. '
+                                    + 'Nothing was charged.';
+
+                                return;
+                            }
+                        }
+
                         this.error = 'Could not reach the server. Nothing was charged — try again.';
                     } finally {
                         this.busy = false;

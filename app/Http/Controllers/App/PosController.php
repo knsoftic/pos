@@ -5,8 +5,10 @@ namespace App\Http\Controllers\App;
 use App\Enums\SaleStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\PosCheckoutRequest;
+use App\Http\Requests\App\PosSyncRequest;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\PosCounter;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\CashSessionService;
@@ -103,6 +105,25 @@ class PosController extends Controller
                 'thousands' => (string) config('format.thousands_separator', ','),
                 'decimal' => (string) config('format.decimal_separator', '.'),
             ],
+
+            /*
+             | Selling with no connection (#pos.offline_mode).
+             |
+             | ⚠️ Null unless BOTH the plan includes it and this person is the
+             | one trusted with it. Everything about the offline till -- the
+             | service worker, the queue, the banner -- hangs off this being
+             | present, so a shop without the feature ships none of it and a
+             | cashier without the permission cannot turn it on by editing the
+             | page.
+             */
+            'offline' => $request->user()?->can(PermissionRegistry::POS_OFFLINE)
+                ? [
+                    'syncUrl' => route('app.pos.sync'),
+                    'prefix' => (string) config('pos.invoice.offline_prefix', 'OFF'),
+                    'counterCode' => PosCounter::query()
+                        ->whereKey($request->user()->pos_counter_id)->value('code'),
+                ]
+                : null,
 
             'holds' => Sale::query()->held()->with('customer:id,name')->latest('id')->get([
                 'id', 'invoice_no', 'customer_id', 'total', 'created_at',
@@ -206,6 +227,85 @@ class PosController extends Controller
         return response()->json([
             'ok' => true,
             'sale' => $this->saleSummary($sale),
+        ]);
+    }
+
+    /**
+     * Take in the sales a till rang up with no connection (#pos.offline_mode).
+     *
+     * ================= EACH SALE ANSWERED FOR SEPARATELY =================
+     * ⚠️ Deliberately NOT all-or-nothing. Every one of these already happened
+     * and its money is already in the drawer. Refusing twenty-nine good sales
+     * because the thirtieth mentions a product somebody deleted at head office
+     * would be throwing away a day's takings over one line.
+     *
+     * So each is attempted on its own, inside its own transaction, and the
+     * reply says what became of each: stored, already had it, or refused and
+     * why. The till keeps the refused ones in its queue and shows them to a
+     * human -- they are the only ones that need a person.
+     *
+     * ⚠️ ALREADY-HAD-IT IS A SUCCESS, NOT A FAILURE. A till whose connection
+     * dropped mid-send will send the whole queue again, which is exactly what
+     * it should do. The idempotency key is what makes that safe (#91).
+     */
+    public function sync(PosSyncRequest $request): JsonResponse
+    {
+        $results = [];
+
+        foreach ($request->queued() as $queued) {
+            $key = (string) $queued['idempotency_key'];
+
+            if ($queued['__already'] !== null) {
+                $results[] = [
+                    'key' => $key,
+                    'status' => 'already',
+                    'invoice_no' => $queued['__already'],
+                ];
+
+                continue;
+            }
+
+            try {
+                $sale = $this->sales->complete(
+                    [
+                        'customer_id' => $queued['customer_id'] ?? null,
+                        'notes' => $queued['notes'] ?? null,
+                        'idempotency_key' => $key,
+                        'offline_invoice_no' => $queued['offline_invoice_no'],
+                        'sold_at' => $queued['sold_at'],
+                    ],
+                    $queued['lines'],
+                    $queued['payments'] ?? [],
+                );
+
+                $results[] = [
+                    'key' => $key,
+                    'status' => 'stored',
+                    'invoice_no' => $sale->invoice_no,
+                ];
+            } catch (\Throwable $e) {
+                /*
+                 | ⚠️ The MESSAGE goes back, not a stack trace. Whoever reads
+                 | this is a shopkeeper looking at a till that will not clear
+                 | its queue; "Cola 500ml was deleted" tells them what to do,
+                 | and an exception class does not.
+                 |
+                 | The sale stays in the till's queue either way, so nothing is
+                 | lost by failing here.
+                 */
+                $results[] = [
+                    'key' => $key,
+                    'status' => 'refused',
+                    'reason' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'results' => $results,
+            'stored' => count(array_filter($results, fn ($r) => $r['status'] === 'stored')),
+            'refused' => count(array_filter($results, fn ($r) => $r['status'] === 'refused')),
         ]);
     }
 

@@ -42,3 +42,13 @@ window.loadCharts = () => {
 
     return chartsPromise;
 };
+
+/*
+ | The offline till (#pos.offline_mode).
+ |
+ | Loaded on demand, like the charts and for the same reason: most of the app
+ | never sells anything, and the POS screen is the one that must stay fast
+ | (#122). The till asks for this only when the shop is allowed to sell
+ | offline, so a plan without the feature ships none of it.
+ */
+window.loadPosQueue = () => import('./pos-queue.js');
