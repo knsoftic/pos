@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\App\CustomerRequest;
 use App\Models\Customer;
 use App\Services\CustomerLedgerService;
+use App\Services\CustomerMessageService;
 use App\Services\CustomerService;
+use App\Services\FeatureService;
 use App\Services\PlanLimitService;
+use App\Support\FeatureRegistry;
 use App\Support\LimitRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +30,8 @@ class CustomerController extends Controller
         protected CustomerService $customers,
         protected CustomerLedgerService $ledger,
         protected PlanLimitService $limits,
+        protected CustomerMessageService $messages,
+        protected FeatureService $features,
     ) {}
 
     public function index(Request $request): View
@@ -92,6 +97,17 @@ class CustomerController extends Controller
             'from' => $from,
             'to' => $to,
             'paymentMethods' => config('subscription.payment_methods', []),
+            /*
+             | The udhaar reminder, ready to send (#customers.whatsapp).
+             |
+             | Null when they owe nothing, when the plan does not include it,
+             | or when the number on file cannot be read confidently -- and in
+             | each of those cases the button simply is not drawn. A button
+             | that opens an empty chat looks exactly like one that worked.
+             */
+            'reminderLink' => $this->features->enabled(FeatureRegistry::CUSTOMERS_WHATSAPP)
+                ? $this->messages->reminderLink($customer)
+                : null,
         ]);
     }
 

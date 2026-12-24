@@ -49,6 +49,16 @@ return [
     | does not rewrite its history.
     */
 
+    /*
+    | The shop's country dialling code, digits only, no plus.
+    |
+    | ⚠️ Needed because customers' numbers are stored the way people write
+    | them -- 0300-1234567 -- and WhatsApp needs 923001234567. The leading zero
+    | is a trunk prefix, not part of the number, so it is traded for this.
+    | Get it wrong and a receipt opens a chat with a stranger abroad.
+    */
+    'dial_code' => env('FORMAT_DIAL_CODE', '92'),
+
     'date' => env('FORMAT_DATE', 'd M Y'),
 
     'time' => env('FORMAT_TIME', 'H:i'),

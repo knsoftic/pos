@@ -263,6 +263,14 @@ class SettingRegistry
                 'options' => ['.' => 'Full stop', ',' => 'Comma'],
                 'rules' => ['required', 'in:.,,'],
             ],
+            'format.dial_code' => [
+                'group' => 'format',
+                'label' => 'Country dialling code',
+                'help' => 'Digits only, no plus -- 92 for Pakistan. Customers\' numbers are stored the way '
+                    .'people write them (0300-1234567); WhatsApp needs the country code instead of the leading zero.',
+                'type' => 'string',
+                'rules' => ['required', 'string', 'max:4', 'regex:/^[0-9]+$/'],
+            ],
             'format.date' => [
                 'group' => 'format',
                 'label' => 'Dates look like',

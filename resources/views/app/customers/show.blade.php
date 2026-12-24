@@ -8,6 +8,16 @@
         </a>
 
         <div class="flex flex-wrap items-center gap-2">
+            @if ($reminderLink)
+                {{-- ⚠️ "Opens WhatsApp" is the honest verb. Nothing is sent
+                     from here: the shopkeeper's own WhatsApp opens with the
+                     text ready and THEY press send. Saying "send" would leave
+                     a shop waiting on a reply to a message that never went. --}}
+                <a href="{{ $reminderLink }}" target="_blank" rel="noopener" class="btn btn-secondary">
+                    <x-icon name="mail" class="h-4 w-4" /> Remind on WhatsApp
+                </a>
+            @endif
+
             @can(\App\Support\PermissionRegistry::CUSTOMERS_MANAGE)
                 <a href="{{ route('app.customers.edit', $customer) }}" class="btn btn-secondary">
                     <x-icon name="pencil" class="h-4 w-4" /> Edit

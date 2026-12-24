@@ -255,6 +255,12 @@ class PlanSeeder extends Seeder
             F::PURCHASES_RETURNS,
             F::PURCHASES_SUPPLIER_LEDGER,
             F::ACCOUNTING_CUSTOMER_LEDGER,
+            /*
+             | The udhaar reminder belongs beside the khata it is about. A shop
+             | on this tier is already selling on credit; chasing what is owed
+             | is the same job, not a step up from it.
+             */
+            F::CUSTOMERS_WHATSAPP,
             F::ACCOUNTING_EXPENSES,
             F::ACCOUNTING_CASH_REGISTER,
             F::REPORTS_EXPORT_PDF,
