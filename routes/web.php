@@ -32,6 +32,7 @@ use App\Http\Controllers\App\PosCounterController;
 use App\Http\Controllers\App\ProductController;
 use App\Http\Controllers\App\ProductImportController;
 use App\Http\Controllers\App\ProfitLossController;
+use App\Http\Controllers\App\ProfileController;
 use App\Http\Controllers\App\PurchaseController;
 use App\Http\Controllers\App\PurchaseReturnController;
 use App\Http\Controllers\App\ReportController;
@@ -143,6 +144,15 @@ Route::middleware('tenant.app')
         */
         Route::get('assistant', [ShopAssistantController::class, 'open'])->name('assistant.open');
         Route::post('assistant', [ShopAssistantController::class, 'ask'])->name('assistant.ask');
+
+        // "My profile": your own name, phone and password. No permission —
+        // it only ever touches the signed-in person's own row — and it stays
+        // open when the subscription lapses (CheckSubscription::$alwaysAllowed),
+        // because changing your own password is never something to lock away.
+        Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
+        Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::put('profile/password', [ProfileController::class, 'password'])
+            ->middleware('throttle:6,1')->name('profile.password');
 
         // Billing stays reachable when everything else is locked (#11, #78, #84)
         // — see CheckSubscription::$alwaysAllowed.

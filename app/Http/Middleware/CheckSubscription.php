@@ -32,6 +32,7 @@ class CheckSubscription
     /** Route-name prefixes that stay reachable no matter what. */
     protected array $alwaysAllowed = [
         'app.billing',
+        'app.profile',
         'logout',
     ];
 

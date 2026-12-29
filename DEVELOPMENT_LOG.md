@@ -60,6 +60,15 @@
 
 > Naya kaam upar add karo (newest first). Har entry mein: **date**, **kya hua**, **kya next hai**.
 
+### 2026-12-29 — "My profile & password" ✅ (tutorial video banate hue mila)
+
+- Part 1 ki video mein bola gaya "naam par click kar ke profile aur password badal sakte hain" — lekin aisa koi safha tha hi nahi: user menu mein sirf "Billing & plan", aik **khaali `href="#"` wala "Settings"** aur "Sign out" thay. Apna password sirf "Forgot password" se badal sakta tha.
+- Naya `App\ProfileController` (`/app/profile`): har sign-in wala shakhs — owner ho ya cashier, koi permission nahi chahiye — apna **naam aur phone** badal sakta hai, aur **purana password daal kar** naya password rakh sakta hai (`current_password`, `Password::defaults()`, confirm). Password badalne par `remember_token` khatam (doosre browsers ka "Remember me" band), session regenerate, audit log `profile.password_changed`, `throttle:6,1`.
+- Email yahan read-only hai (wohi login hai; mulazim ka email owner Employees se badalta hai, owner ka platform se).
+- `app.profile` ko `CheckSubscription::$alwaysAllowed` mein daala — subscription khatam ho tab bhi apna password badal sakte hain.
+- User menu: "My profile & password" link; "Settings" ab asal `app.settings.index` par jata hai aur sirf `settings.manage` wale ko dikhta hai.
+- Tests: `ProfileTest` (7) — menu links, cashier bina ijazat ke, email/owner flag form se nahi badalta, galat purana password, confirm, remember_token + audit, lapsed dukaan.
+
 ### 2026-12-29 — Har qism ki dukaan ke units ✅ (kg, litre, meter, strip, tola…)
 
 - POS sirf karyana ke liye nahi — medical store, jewellers, kapre, hardware sab ke liye hai. Nayi dukaan ko pehle sirf "Piece" milta tha, is liye kilo ka chawal 1.5 mein nahi bik sakta tha.

@@ -441,12 +441,17 @@
                                 <span class="badge-green mt-1.5">Owner</span>
                             @endif
                         </div>
+                        <a href="{{ route('app.profile.edit') }}" class="flex items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
+                            <x-icon name="user" class="h-4 w-4" /> My profile &amp; password
+                        </a>
                         <a href="{{ route('app.billing.index') }}" class="flex items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
                             <x-icon name="credit-card" class="h-4 w-4" /> Billing &amp; plan
                         </a>
-                        <a href="#" class="flex items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
-                            <x-icon name="settings" class="h-4 w-4" /> Settings
-                        </a>
+                        @if ($user?->can(\App\Support\PermissionRegistry::SETTINGS_MANAGE))
+                            <a href="{{ route('app.settings.index') }}" class="flex items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
+                                <x-icon name="settings" class="h-4 w-4" /> Settings
+                            </a>
+                        @endif
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button type="submit"
