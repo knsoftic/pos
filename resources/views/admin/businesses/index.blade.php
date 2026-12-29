@@ -20,8 +20,30 @@
         @endforeach
     </div>
 
+    {{-- -------------------------------------------------------- live / archived --}}
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+        <a href="{{ route('admin.businesses.index') }}"
+           @class(['btn', 'btn-primary' => ! $filters['archived'], 'btn-secondary' => $filters['archived']])>
+            <x-icon name="building" class="h-4 w-4" /> Businesses
+        </a>
+        <a href="{{ route('admin.businesses.index', ['archived' => 1]) }}"
+           @class(['btn', 'btn-primary' => $filters['archived'], 'btn-secondary' => ! $filters['archived']])>
+            <x-icon name="archive" class="h-4 w-4" /> Archived ({{ number_format($stats['archived']) }})
+        </a>
+    </div>
+
+    @if ($filters['archived'])
+        <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+            Archived shops are locked: their people cannot sign in. <span class="font-medium">Restore</span> brings one back exactly as it was.
+            <span class="font-medium">Delete permanently</span> takes a backup first, then removes every row and file — that cannot be undone.
+        </div>
+    @endif
+
     {{-- ------------------------------------------------------------- filters --}}
     <form method="GET" action="{{ route('admin.businesses.index') }}" class="card mb-4 p-4">
+        @if ($filters['archived'])
+            <input type="hidden" name="archived" value="1">
+        @endif
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div class="lg:col-span-2">
                 <label class="label" for="search">Search</label>
@@ -103,9 +125,14 @@
                     @endphp
                     <tr>
                         <td class="td">
-                            <a href="{{ route('admin.businesses.show', $business) }}" class="font-medium text-slate-900 hover:underline dark:text-white">
-                                {{ $business->name }}
-                            </a>
+                            @if ($business->trashed())
+                                <span class="font-medium text-slate-900 dark:text-white">{{ $business->name }}</span>
+                                <span class="block text-xs text-rose-600 dark:text-rose-400">Archived {{ $business->deleted_at?->format('d M Y') }}</span>
+                            @else
+                                <a href="{{ route('admin.businesses.show', $business) }}" class="font-medium text-slate-900 hover:underline dark:text-white">
+                                    {{ $business->name }}
+                                </a>
+                            @endif
                             <div class="mt-0.5 flex flex-wrap items-center gap-2">
                                 <span class="text-xs text-slate-400">{{ $business->slug }}</span>
                                 <span class="{{ $business->statusBadgeClass() }}">{{ $statuses[$business->status] ?? $business->status }}</span>
@@ -156,6 +183,20 @@
                         <td class="td text-right tabular-nums text-slate-600 dark:text-slate-300">{{ $business->users_count }}</td>
 
                         <td class="td">
+                            @if ($business->trashed())
+                                <div class="flex items-center justify-end gap-1">
+                                    <form method="POST" action="{{ route('admin.businesses.restore', $business) }}"
+                                          data-confirm="Restore &quot;{{ $business->name }}&quot;? Its people can sign in again.">
+                                        @csrf
+                                        <button type="submit" class="btn btn-secondary">
+                                            <x-icon name="refresh" class="h-4 w-4" /> Restore
+                                        </button>
+                                    </form>
+                                    <a href="{{ route('admin.businesses.delete', $business) }}" class="btn btn-danger">
+                                        <x-icon name="trash" class="h-4 w-4" /> Delete permanently
+                                    </a>
+                                </div>
+                            @else
                             <div class="flex items-center justify-end gap-1">
                                 <a href="{{ route('admin.businesses.overrides.index', $business) }}" class="btn btn-ghost !px-2" title="Feature &amp; quota overrides">
                                     <x-icon name="sliders" class="h-4 w-4" />
@@ -171,10 +212,19 @@
                                         </button>
                                     </form>
                                 @endif
+                                <form method="POST" action="{{ route('admin.businesses.destroy', $business) }}"
+                                      data-confirm="Archive &quot;{{ $business->name }}&quot;? Its people are signed out and cannot sign in until you restore it. Nothing is deleted.">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-ghost !px-2 text-rose-600 dark:text-rose-400" title="Archive (step 1 of deleting)">
+                                        <x-icon name="archive" class="h-4 w-4" />
+                                    </button>
+                                </form>
                                 <a href="{{ route('admin.businesses.show', $business) }}" class="btn btn-secondary !px-2" title="Open">
                                     <x-icon name="arrow-right" class="h-4 w-4" />
                                 </a>
                             </div>
+                            @endif
                         </td>
                     </tr>
                 @empty

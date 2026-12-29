@@ -11,6 +11,8 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\Backup\GoogleDrive;
+use App\Services\Backup\ShopRemover;
 use App\Services\FeatureService;
 use App\Services\OrganizationProvisioner;
 use App\Services\PlanLimitService;
@@ -22,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\View\View;
+use Throwable;
 
 /**
  * Tenant management from the operator console (/admin/businesses) — #6, #126.
@@ -47,9 +50,11 @@ class BusinessController extends Controller
             'status' => (string) $request->query('status', ''),
             'plan' => (string) $request->query('plan', ''),
             'subscription' => (string) $request->query('subscription', ''),
+            'archived' => $request->boolean('archived'),
         ];
 
         $businesses = Business::query()
+            ->when($filters['archived'], fn ($q) => $q->onlyTrashed())
             ->with(['currentSubscription.plan'])
             ->withCount(['users' => fn ($q) => $q->allTenants()])
             ->when($filters['search'] !== '', function ($query) use ($filters) {
@@ -92,6 +97,7 @@ class BusinessController extends Controller
                 'total' => Business::count(),
                 'active' => Business::where('status', Business::STATUS_ACTIVE)->count(),
                 'suspended' => Business::where('status', Business::STATUS_SUSPENDED)->count(),
+                'archived' => Business::onlyTrashed()->count(),
                 'trialing' => Subscription::query()->allTenants()
                     ->whereNull('superseded_at')
                     ->whereNull('cancelled_at')
@@ -348,6 +354,74 @@ class BusinessController extends Controller
 
         return redirect()
             ->route('admin.businesses.index')
-            ->with('success', "\"{$business->name}\" archived. Its data is retained and can be restored.");
+            ->with('success', "\"{$business->name}\" archived. Its people can no longer sign in. Restore it, or delete it permanently, from the Archived list.");
+    }
+
+    /** Bring an archived business back exactly as it was. */
+    public function restore(Business $business): RedirectResponse
+    {
+        if (! $business->trashed()) {
+            return redirect()->route('admin.businesses.show', $business);
+        }
+
+        $business->restore();
+
+        $this->audit->log('business.restored', $business, "Business \"{$business->name}\" restored from the archive.");
+
+        return redirect()
+            ->route('admin.businesses.show', $business)
+            ->with('success', "\"{$business->name}\" restored. Its people can sign in again.");
+    }
+
+    /** The last screen before a permanent delete: what goes, and where the copy goes. */
+    public function confirmDelete(Business $business, ShopRemover $remover, GoogleDrive $drive): View|RedirectResponse
+    {
+        if (! $business->trashed()) {
+            return redirect()
+                ->route('admin.businesses.edit', $business)
+                ->with('error', 'Archive the business first. Only an archived business can be deleted permanently.');
+        }
+
+        return view('admin.businesses.delete', [
+            'business' => $business,
+            'counts' => $remover->preview($business),
+            'driveConnected' => $drive->isConnected(),
+            'driveAccount' => $drive->account(),
+            'localPath' => rtrim((string) config('backup.destination.path'), '/').'/deleted-shops/',
+        ]);
+    }
+
+    public function forceDestroy(Request $request, Business $business, ShopRemover $remover): RedirectResponse
+    {
+        if (! $business->trashed()) {
+            return redirect()
+                ->route('admin.businesses.edit', $business)
+                ->with('error', 'Archive the business first. Only an archived business can be deleted permanently.');
+        }
+
+        $request->validate(['confirm_name' => ['required', 'string']]);
+
+        // Exact, case and all: this is the one form in the console that cannot be undone.
+        if (trim((string) $request->input('confirm_name')) !== trim((string) $business->name)) {
+            return back()->withErrors(['confirm_name' => 'That is not the business name. Type it exactly as shown.']);
+        }
+
+        try {
+            $result = $remover->remove($business, (int) auth('admin')->id());
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('admin.businesses.index', ['archived' => 1])
+            ->with('success', sprintf(
+                '"%s" deleted permanently (%s rows). Last copy kept at %s%s.',
+                $business->name,
+                number_format($result['rows']),
+                $result['local'],
+                $result['drive'] ? ' and on Google Drive → Deleted shops' : '',
+            ));
     }
 }

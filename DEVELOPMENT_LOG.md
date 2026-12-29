@@ -60,6 +60,16 @@
 
 > Naya kaam upar add karo (newest first). Har entry mein: **date**, **kya hua**, **kya next hai**.
 
+### 2026-12-29 — Business delete ✅ (Archive → Restore, ya Archive → Delete permanently)
+
+**Kya hua:**
+- Admin → Businesses: har row par **Archive** (laal button), aur naya **Archived (N)** tab — wahan **Restore** aur **Delete permanently**. Business ke page aur edit page par bhi "Archive or delete business".
+- **Do qadam:** zinda dukaan seedhi delete nahi hoti; pehle archive (log in band), phir delete. Restore se sab wesa hi wapas.
+- **Delete permanently** (`ShopRemover`): dukaan ka naam **bilkul wesa** type karna hoga. Pehle aakhri copy: server par `backups/deleted-shops/` HAMESHA, aur Drive juda ho to `Deleted shops/<Naam (#id)>/` — wo file pruning se kabhi nahi mitti (tag nahi). Drive juda ho aur upload fail ho to **kuch delete nahi hota**. Phir aik transaction mein har table ki rows (wahi table-naqsha jo backup ka hai), sessions aur password reset tokens, phir uploads. Audit `business.deleted` (business_id null) + `financial` log.
+- ⚠️ Ye wahid jagah hai jahan financial rows mit-ti hain — "reverse, never erase" dukaan ke chalte hue ka qaida hai; poore tenant ka operator ke haath hatana alag amal hai, teen talon ke saath.
+- Tests: `BusinessDeletionTest` (9) — archive/restore se kuch na badle, zinda dukaan aik qadam mein na mite, ghalat naam par kuch na ho, sirf usi dukaan ki rows/files jayen, **aakhri copy se dukaan wapas aaye**, Drive inkaar kare to kuch na mite. Helpers `ShopFixtures` trait mein (⚠️ Laravel `setUp<TraitName>()` khud chalata hai — trait ke andar `parent::setUp()` mat bulao, warna be-intiha savepoints).
+- Browser mein local par nakli dukaan archive → ghalat naam (ruka) → sahi naam → 81 rows delete, zip mehfooz.
+
 ### 2026-12-24 — Google Drive par backup ✅ (har dukaan ki alag file)
 
 **Kya hua:**

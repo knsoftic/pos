@@ -750,6 +750,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('reset-password', [BusinessController::class, 'resetUserPassword'])->name('reset-password');
             Route::post('impersonate', [ImpersonationController::class, 'start'])->name('impersonate');
 
+            // The archive and beyond. withTrashed: these are the only routes
+            // that may reach an archived business at all.
+            Route::post('restore', [BusinessController::class, 'restore'])->name('restore')->withTrashed();
+            Route::get('delete', [BusinessController::class, 'confirmDelete'])->name('delete')->withTrashed();
+            Route::delete('permanent', [BusinessController::class, 'forceDestroy'])->name('force-destroy')->withTrashed();
+
             // Subscription actions — all delegate to SubscriptionService (#82, #83).
             Route::prefix('subscription')->name('subscription.')->group(function () {
                 Route::post('/', [BusinessSubscriptionController::class, 'store'])->name('store');

@@ -393,6 +393,31 @@
                             </form>
                         </details>
                     @endif
+
+                    {{-- archive: step one of deleting --}}
+                    <details class="group rounded-xl border border-rose-200 dark:border-rose-500/30">
+                        <summary class="flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-200">
+                            <span class="flex items-center gap-2">
+                                <x-icon name="archive" class="h-4 w-4 text-rose-600 dark:text-rose-400" /> Archive or delete business
+                            </span>
+                            <x-icon name="chevron-down" class="h-4 w-4 text-slate-400 transition group-open:rotate-180" />
+                        </summary>
+                        <form method="POST" action="{{ route('admin.businesses.destroy', $business) }}"
+                              class="border-t border-slate-100 p-3 dark:border-slate-800"
+                              data-confirm="Archive &quot;{{ $business->name }}&quot;? Its people are signed out and cannot sign in until you restore it.">
+                            @csrf
+                            @method('DELETE')
+                            <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">
+                                <span class="font-medium text-slate-800 dark:text-slate-200">Step 1 of 2.</span>
+                                Archiving locks the shop and moves it to <span class="font-medium">Businesses → Archived</span>.
+                                Nothing is deleted: restore it from there at any time. <span class="font-medium">Delete permanently</span> is offered
+                                there too, and takes a backup first.
+                            </p>
+                            <button type="submit" class="btn btn-danger">
+                                <x-icon name="archive" class="h-4 w-4" /> Archive business
+                            </button>
+                        </form>
+                    </details>
                 </div>
             </div>
 

@@ -304,6 +304,33 @@ class ShopExporter
      */
     protected function files(int $businessId): array
     {
+        $found = [];
+        $missing = [];
+
+        foreach ($this->uploads($businessId) as [$disk, $path]) {
+            $storage = Storage::disk($disk);
+
+            // Only a local disk has a path a zip can read from; a cloud disk
+            // already lives off this machine and is not what this protects.
+            if (config("filesystems.disks.{$disk}.driver") !== 'local' || ! $storage->exists($path)) {
+                $missing[] = $path;
+
+                continue;
+            }
+
+            $found[ltrim($path, '/')] = $storage->path($path);
+        }
+
+        return [$found, $missing];
+    }
+
+    /**
+     * Every uploaded file the shop's rows point at, as [disk, path] pairs.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    public function uploads(int $businessId): array
+    {
         $pictures = (string) config('uploads.products.disk', 'public');
         $receipts = (string) config('uploads.receipts.disk', $pictures);
 
@@ -334,23 +361,6 @@ class ShopExporter
         $qr = DB::table('settings')->where('business_id', $businessId)->where('key', 'pos.payment_qr_path')->value('value');
         $add(is_string($qr) ? (json_decode($qr, true) ?? $qr) : null, $pictures);
 
-        $found = [];
-        $missing = [];
-
-        foreach ($wanted as [$disk, $path]) {
-            $storage = Storage::disk($disk);
-
-            // Only a local disk has a path a zip can read from; a cloud disk
-            // already lives off this machine and is not what this protects.
-            if (config("filesystems.disks.{$disk}.driver") !== 'local' || ! $storage->exists($path)) {
-                $missing[] = $path;
-
-                continue;
-            }
-
-            $found[ltrim($path, '/')] = $storage->path($path);
-        }
-
-        return [$found, $missing];
+        return array_values($wanted);
     }
 }

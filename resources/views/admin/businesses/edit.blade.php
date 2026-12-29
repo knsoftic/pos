@@ -27,13 +27,13 @@
     <div class="card mt-6 border-rose-200 p-5 dark:border-rose-500/30">
         <h3 class="font-semibold text-slate-900 dark:text-white">Archive this business</h3>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Archiving hides the tenant from the console and stops all access. Nothing is deleted — sales, payments and
-            audit history are retained, because financial records must stay auditable (#104 / #133). Suspend first if
-            you only need to pause them.
+            Step 1 of 2. Archiving stops all access and moves the shop to Businesses → Archived. Nothing is deleted:
+            restore it from there at any time. Delete permanently is offered there too, and takes a backup first.
+            Suspend instead if you only need to pause them.
         </p>
 
         <form method="POST" action="{{ route('admin.businesses.destroy', $business) }}" class="mt-4"
-              data-confirm="Archive &quot;{{ $business->name }}&quot;? All of its data is retained and it can be restored later.">
+              data-confirm="Archive &quot;{{ $business->name }}&quot;? Its people are signed out and cannot sign in until you restore it. Nothing is deleted.">
             @csrf
             @method('DELETE')
             <button type="submit" class="btn btn-danger">

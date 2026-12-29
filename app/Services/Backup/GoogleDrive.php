@@ -225,7 +225,7 @@ class GoogleDrive
      *
      * @return array{id: string, size: int}
      */
-    public function upload(string $localPath, string $name, string $folderId): array
+    public function upload(string $localPath, string $name, string $folderId, bool $prunable = true): array
     {
         $size = (int) filesize($localPath);
 
@@ -238,7 +238,9 @@ class GoogleDrive
                 'name' => $name,
                 'parents' => [$folderId],
                 'mimeType' => 'application/zip',
-                'appProperties' => [self::TAG => '1'],
+                // Untagged = never pruned. Used for the last copy of a shop
+                // that has been deleted: there is no newer one to replace it.
+                'appProperties' => $prunable ? [self::TAG => '1'] : ['knSofticPosKeep' => '1'],
             ]);
 
         $this->fail($start, "Google Drive would not start the upload of {$name}");
