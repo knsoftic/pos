@@ -86,8 +86,8 @@ class CategoryAndBrandVisibleTest extends TestCase
         // out of that — rightly, because nobody can guess what a shop sells —
         // but nothing was put in their place, so the same screen ends up with
         // one dropdown that works and two that look broken.
-        $this->assertSame(1, Unit::query()->count());
-        $this->assertSame('Piece', Unit::query()->value('name'));
+        $this->assertSame(count(\App\Services\CatalogService::STANDARD_UNITS), Unit::query()->count());
+        $this->assertSame('Piece', Unit::query()->orderBy('id')->value('name'));
     }
 
     public function test_the_empty_dropdowns_say_where_to_go(): void

@@ -60,6 +60,13 @@
 
 > Naya kaam upar add karo (newest first). Har entry mein: **date**, **kya hua**, **kya next hai**.
 
+### 2026-12-29 — Har qism ki dukaan ke units ✅ (kg, litre, meter, strip, tola…)
+
+- POS sirf karyana ke liye nahi — medical store, jewellers, kapre, hardware sab ke liye hai. Nayi dukaan ko pehle sirf "Piece" milta tha, is liye kilo ka chawal 1.5 mein nahi bik sakta tha.
+- Ab `CatalogService::ensureStandardUnits()` nayi dukaan ko 11 units deta hai: Piece, Kilogram, Gram, Litre, Millilitre, Meter, Dozen, Box, Pack, Strip, Tola (kg/g/ltr/ml/m/dz/tola mein aadha-pona bik sakta hai). Sab stand-alone — koi conversion nahi, is liye kisi plan feature ki zaroorat nahi.
+- Migration `2026_12_29_100001_add_standard_units_to_existing_shops` purani dukaanon mein **sirf ghaib** units jodti hai — naam ya short name dono se milaan (dukaan ka apna "KG" uska kilogram maana jata hai), kuch rename ya duplicate nahi hota. `down()` kuch nahi hatati (units products par lag chuke hon ge).
+- Tests: `StandardUnitsTest` (3) + `CategoryAndBrandVisibleTest` ab 11 units maanta hai.
+
 ### 2026-12-29 — Bill discount ✅ (% ya Rs, Pay se pehle)
 
 - POS ke totals ke upar **Bill discount**: `%` ya `Rs` chuno, raqam likho. F9 ab pehle isi dabbe par jata hai (cart khali na ho to).

@@ -36,29 +36,78 @@ class CatalogService
     ) {}
 
     /**
-     * A new business starts with one base unit, so its first product can be
-     * added without stopping to invent a unit of measure first (#195).
-     * Idempotent, like the rest of provisioning.
+     * A new business starts with the everyday units (Piece, Kilogram, Litre…),
+     * so its first product can be added without stopping to invent a unit of
+     * measure first (#195). Idempotent, like the rest of provisioning.
      */
     public function seedDefaults(Business $business): void
     {
-        $this->tenant->runFor($business, function () use ($business): void {
-            if (Unit::query()->exists()) {
-                return;
+        $this->ensureStandardUnits($business);
+    }
+
+    /**
+     * The units shops actually sell by, ready on day one.
+     *
+     * The POS is sold to grocers, chemists, jewellers, cloth and hardware shops
+     * alike, and they sell by the piece, the kilo, the litre, the metre, the
+     * strip and the tola. A new shop that finds only "Piece" has to stop and
+     * invent units before its first product — and a kilo of rice entered as a
+     * "piece" cannot be sold as 1.5.
+     *
+     * Each is a stand-alone unit (no conversions), so this needs no multi-unit
+     * feature and works on every plan. Only the ones a shop does not already
+     * have — by name or short name — are added, so running it on an existing
+     * shop never duplicates or renames anything the shop made itself.
+     *
+     * @return int how many units were added
+     */
+    public function ensureStandardUnits(Business $business): int
+    {
+        return $this->tenant->runFor($business, function () use ($business): int {
+            // A shop's own "KG" (whatever it called the short name) is its
+            // kilogram, so names and short names are matched against both.
+            $have = Unit::withTrashed()->get(['name', 'short_name']);
+            $known = $have->flatMap(fn (Unit $u) => [$u->name, $u->short_name])
+                ->map(fn ($n) => mb_strtolower(trim((string) $n)))
+                ->all();
+            $added = 0;
+
+            foreach (self::STANDARD_UNITS as [$name, $short, $decimals]) {
+                if (in_array(mb_strtolower($name), $known, true) || in_array(mb_strtolower($short), $known, true)) {
+                    continue;
+                }
+
+                $unit = new Unit([
+                    'name' => $name,
+                    'short_name' => $short,
+                    'base_unit_id' => null,
+                    'conversion_factor' => 1,
+                    'allows_decimals' => $decimals,
+                    'is_active' => true,
+                ]);
+                $unit->business_id = $business->id;
+                $unit->save();
+                $added++;
             }
 
-            $unit = new Unit([
-                'name' => 'Piece',
-                'short_name' => 'pc',
-                'base_unit_id' => null,
-                'conversion_factor' => 1,
-                'allows_decimals' => false,
-                'is_active' => true,
-            ]);
-            $unit->business_id = $business->id;
-            $unit->save();
+            return $added;
         });
     }
+
+    /** [name, short name, sells in fractions?] — Piece first: it is the everyday default. */
+    public const STANDARD_UNITS = [
+        ['Piece', 'pc', false],
+        ['Kilogram', 'kg', true],
+        ['Gram', 'g', true],
+        ['Litre', 'ltr', true],
+        ['Millilitre', 'ml', true],
+        ['Meter', 'm', true],
+        ['Dozen', 'dz', true],
+        ['Box', 'box', false],
+        ['Pack', 'pack', false],
+        ['Strip', 'strip', false],
+        ['Tola', 'tola', true],
+    ];
 
     // ------------------------------------------------------------ categories
 

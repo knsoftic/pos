@@ -34,8 +34,9 @@ class OrganizationProvisioner
         $this->counters->ensureDefaultCounter($business, $branch);
         $this->roles->seedSystemRoles($business);
 
-        // One base unit (Piece), so the first product can be added without
-        // stopping to invent a unit of measure first (#26, #195).
+        // The everyday units (Piece, Kilogram, Litre, Meter, Strip, Tola…), so
+        // the first product can be added without stopping to invent a unit of
+        // measure first (#26, #195).
         $this->catalog->seedDefaults($business);
 
         // A handful of expense headings, for the same reason: the first expense

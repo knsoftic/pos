@@ -118,15 +118,16 @@ class CatalogTest extends TestCase
 
     // ---------------------------------------------------------- provisioning
 
-    public function test_a_new_business_starts_with_one_base_unit(): void
+    public function test_a_new_business_starts_with_the_everyday_units(): void
     {
         $this->setUpBusiness();
 
-        $units = Unit::query()->forBusiness($this->business->id)->get();
+        $units = Unit::query()->forBusiness($this->business->id)->orderBy('id')->get();
 
-        $this->assertCount(1, $units);
+        // Piece, Kilogram, Litre, Meter, Strip, Tola… (StandardUnitsTest has the detail).
+        $this->assertCount(count(\App\Services\CatalogService::STANDARD_UNITS), $units);
         $this->assertSame('pc', $units->first()->short_name);
-        $this->assertTrue($units->first()->isBaseUnit());
+        $this->assertTrue($units->every(fn (Unit $u) => $u->isBaseUnit()));
     }
 
     public function test_provisioning_twice_does_not_duplicate_the_unit(): void
@@ -134,7 +135,10 @@ class CatalogTest extends TestCase
         $this->setUpBusiness();
         app(OrganizationProvisioner::class)->provision($this->business);
 
-        $this->assertSame(1, Unit::query()->forBusiness($this->business->id)->count());
+        $this->assertSame(
+            count(\App\Services\CatalogService::STANDARD_UNITS),
+            Unit::query()->forBusiness($this->business->id)->count(),
+        );
     }
 
     // ------------------------------------------------------------ categories
@@ -268,7 +272,7 @@ class CatalogTest extends TestCase
     {
         $this->setUpBusiness([FeatureRegistry::CATALOG_MULTI_UNIT => false]);
 
-        $unit = $this->catalog()->createUnit(['name' => 'Litre', 'short_name' => 'ltr', 'allows_decimals' => true]);
+        $unit = $this->catalog()->createUnit(['name' => 'Gallon', 'short_name' => 'gal', 'allows_decimals' => true]);
 
         $this->assertTrue($unit->isBaseUnit());
         $this->assertSame(1.0, $unit->factor());
@@ -297,16 +301,17 @@ class CatalogTest extends TestCase
 
         $piece = Unit::query()->where('short_name', 'pc')->firstOrFail();
 
-        $dozen = $this->catalog()->createUnit([
-            'name' => 'Dozen',
-            'short_name' => 'dz',
+        // (A stand-alone "Dozen" now ships with every shop; a carton of 12 is the same sum.)
+        $carton = $this->catalog()->createUnit([
+            'name' => 'Carton',
+            'short_name' => 'ctn',
             'base_unit_id' => $piece->id,
             'conversion_factor' => 12,
         ]);
 
-        $this->assertFalse($dozen->isBaseUnit());
-        $this->assertSame(24.0, $dozen->toBase(2), 'Two dozen is 24 pieces.');
-        $this->assertSame(2.0, $dozen->fromBase(24), 'Twenty-four pieces is two dozen.');
+        $this->assertFalse($carton->isBaseUnit());
+        $this->assertSame(24.0, $carton->toBase(2), 'Two cartons of 12 is 24 pieces.');
+        $this->assertSame(2.0, $carton->fromBase(24), 'Twenty-four pieces is two cartons.');
     }
 
     public function test_a_conversion_chain_is_refused(): void
@@ -314,15 +319,15 @@ class CatalogTest extends TestCase
         $this->setUpBusiness();
 
         $piece = Unit::query()->where('short_name', 'pc')->firstOrFail();
-        $dozen = $this->catalog()->createUnit([
-            'name' => 'Dozen', 'short_name' => 'dz', 'base_unit_id' => $piece->id, 'conversion_factor' => 12,
+        $carton = $this->catalog()->createUnit([
+            'name' => 'Carton', 'short_name' => 'ctn', 'base_unit_id' => $piece->id, 'conversion_factor' => 12,
         ]);
 
-        // Gross → Dozen → Piece is a chain nothing is ready to walk.
+        // Pallet → Carton → Piece is a chain nothing is ready to walk.
         $this->expectException(HttpException::class);
 
         $this->catalog()->createUnit([
-            'name' => 'Gross', 'short_name' => 'gr', 'base_unit_id' => $dozen->id, 'conversion_factor' => 12,
+            'name' => 'Pallet', 'short_name' => 'plt', 'base_unit_id' => $carton->id, 'conversion_factor' => 12,
         ]);
     }
 
@@ -349,7 +354,10 @@ class CatalogTest extends TestCase
             $this->catalog()->createUnit(['name' => 'Unit '.$i, 'short_name' => 'u'.$i]);
         }
 
-        $this->assertSame(16, Unit::query()->forBusiness($this->business->id)->count());
+        $this->assertSame(
+            count(\App\Services\CatalogService::STANDARD_UNITS) + 15,
+            Unit::query()->forBusiness($this->business->id)->count(),
+        );
     }
 
     public function test_a_unit_in_use_is_not_deleted(): void
