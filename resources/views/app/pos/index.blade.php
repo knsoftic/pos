@@ -32,6 +32,8 @@
             syncing: false,
             canDiscount: {{ $canDiscount ? 'true' : 'false' }},
             discountCap: {{ $discountCap === null ? 'null' : $discountCap }},
+            billDiscType: 'percent',
+            billDiscValue: null,
             urls: {
                 search: @js(route('app.pos.search')),
                 scan: @js(route('app.pos.scan')),
@@ -393,13 +395,42 @@
 
                 {{-- Totals + pay --}}
                 <div class="border-t border-slate-200 p-4 dark:border-slate-800">
+                    @if ($canDiscount)
+                        {{-- Bill discount: % or Rs on the whole bill. Spread
+                             over the lines in proportion before it is sent, so
+                             tax, returns, the receipt and the cashier's limit
+                             all see an ordinary line discount. --}}
+                        <div class="mb-3 flex items-center gap-2" x-show="cart.length" x-cloak>
+                            <label for="bill-discount" class="text-sm text-slate-500 dark:text-slate-400">Bill discount</label>
+                            <div class="ml-auto flex overflow-hidden rounded-lg border border-slate-200 text-xs font-semibold dark:border-slate-700">
+                                <button type="button" @click="billDiscType = 'percent'"
+                                        :class="billDiscType === 'percent' ? 'bg-brand-600 text-white' : 'text-slate-500 dark:text-slate-400'"
+                                        class="px-2.5 py-1.5" title="Percentage of the bill">%</button>
+                                <button type="button" @click="billDiscType = 'flat'"
+                                        :class="billDiscType === 'flat' ? 'bg-brand-600 text-white' : 'text-slate-500 dark:text-slate-400'"
+                                        class="px-2.5 py-1.5" title="A fixed amount off the bill">Rs</button>
+                            </div>
+                            <input id="bill-discount" x-model.number="billDiscValue" type="number" step="0.01" min="0"
+                                   :max="billDiscType === 'percent' ? 100 : null"
+                                   :placeholder="billDiscType === 'percent' ? '0 %' : '0'"
+                                   class="input !w-24 !py-1.5 text-right text-sm tabular-nums" />
+                        </div>
+                        <p x-show="billOverCap()" x-cloak class="-mt-2 mb-2 text-right text-xs text-rose-600 dark:text-rose-400">
+                            Over your discount limit — a manager will need to approve it.
+                        </p>
+                    @endif
+
                     <dl class="space-y-1 text-sm">
                         <div class="flex justify-between">
                             <dt class="text-slate-500 dark:text-slate-400">Subtotal</dt>
                             <dd class="tabular-nums text-slate-700 dark:text-slate-200" x-text="money(subtotal())"></dd>
                         </div>
                         <div class="flex justify-between" x-show="discounts() > 0" x-cloak>
-                            <dt class="text-slate-500 dark:text-slate-400">Discounts</dt>
+                            <dt class="text-slate-500 dark:text-slate-400">
+                                Discounts
+                                <span x-show="billDiscount() > 0" class="text-xs"
+                                      x-text="billDiscType === 'percent' ? '(bill ' + billDiscValue + '%)' : '(bill ' + money(billDiscount()) + ')'"></span>
+                            </dt>
                             <dd class="tabular-nums text-slate-700 dark:text-slate-200" x-text="'−' + money(discounts())"></dd>
                         </div>
                         <div class="flex justify-between" x-show="tax() > 0" x-cloak>
@@ -789,6 +820,8 @@
 
                 clear() {
                     this.cart = [];
+                    this.billDiscValue = null;
+                    this.billDiscType = 'percent';
                     this.customerId = '';
                     this.tenders = [];
                     this.error = '';
@@ -796,17 +829,68 @@
 
                 // -------------------------------------------------- money
                 lineGross(line) { return (line.quantity || 0) * (line.unit_price || 0); },
+
+                // The line's own discount, never more than the line itself.
+                ownDiscount(line) { return Math.min(Math.max(0, line.discount_amount || 0), this.lineGross(line)); },
+                afterOwn(line) { return Math.max(0, this.lineGross(line) - this.ownDiscount(line)); },
+
+                // The bill discount in money: % of what is left after line
+                // discounts, or a flat amount never larger than that.
+                billDiscount() {
+                    const v = Number(this.billDiscValue) || 0;
+                    const base = this.cart.reduce((s, l) => s + this.afterOwn(l), 0);
+                    if (v <= 0 || base <= 0) return 0;
+                    return this.billDiscType === 'percent'
+                        ? this.round(base * Math.min(v, 100) / 100, 2)
+                        : this.round(Math.min(v, base), 2);
+                },
+
+                // Spread over the lines in proportion; the paisa left by
+                // rounding goes on the biggest line, so the parts add up exactly.
+                billShares() {
+                    const total = this.billDiscount();
+                    if (total <= 0) return this.cart.map(() => 0);
+                    const bases = this.cart.map(l => this.afterOwn(l));
+                    const sum = bases.reduce((s, b) => s + b, 0);
+                    const shares = bases.map(b => Math.min(b, this.round(total * b / sum, 2)));
+                    const left = this.round(total - shares.reduce((s, x) => s + x, 0), 2);
+                    if (left !== 0) {
+                        const big = bases.indexOf(Math.max(...bases));
+                        shares[big] = this.round(Math.min(bases[big], Math.max(0, shares[big] + left)), 2);
+                    }
+                    return shares;
+                },
+
+                // Everything taken off this line: its own discount + its share of the bill's.
+                lineDiscount(line) {
+                    const i = this.cart.indexOf(line);
+                    const share = i < 0 ? 0 : (this.billShares()[i] || 0);
+                    return this.round(this.ownDiscount(line) + share, 2);
+                },
+
                 lineNet(line) {
-                    const afterDiscount = Math.max(0, this.lineGross(line) - (line.discount_amount || 0));
+                    const afterDiscount = Math.max(0, this.lineGross(line) - this.lineDiscount(line));
                     return afterDiscount * (1 + ((line.tax_rate || 0) / 100));
                 },
                 subtotal() { return this.cart.reduce((s, l) => s + this.lineGross(l), 0); },
-                discounts() { return this.cart.reduce((s, l) => s + (l.discount_amount || 0), 0); },
+                discounts() { return this.cart.reduce((s, l) => s + this.lineDiscount(l), 0); },
                 tax() {
                     return this.cart.reduce((s, l) => {
-                        const afterDiscount = Math.max(0, this.lineGross(l) - (l.discount_amount || 0));
+                        const afterDiscount = Math.max(0, this.lineGross(l) - this.lineDiscount(l));
                         return s + (afterDiscount * ((l.tax_rate || 0) / 100));
                     }, 0);
+                },
+
+                // What goes to the server: one discount per line, already spread.
+                payloadLines() {
+                    return this.cart.map(l => ({
+                        product_id: l.product_id,
+                        variant_id: l.variant_id,
+                        quantity: l.quantity,
+                        unit_price: l.unit_price,
+                        discount_amount: this.lineDiscount(l),
+                        tax_rate: l.tax_rate || 0,
+                    }));
                 },
                 total() {
                     const net = this.cart.reduce((s, l) => s + this.lineNet(l), 0);
@@ -819,9 +903,14 @@
                 shortfall() { return Math.max(0, this.round(this.total() - this.tendered(), 2)); },
 
                 overCap(line) {
-                    if (this.discountCap === null || ! (line.discount_amount > 0)) return false;
+                    const discount = this.lineDiscount(line);
+                    if (this.discountCap === null || ! (discount > 0)) return false;
                     const gross = this.lineGross(line);
-                    return gross > 0 && ((line.discount_amount / gross) * 100) > this.discountCap + 0.005;
+                    return gross > 0 && ((discount / gross) * 100) > this.discountCap + 0.005;
+                },
+
+                billOverCap() {
+                    return this.billDiscount() > 0 && this.cart.some(l => this.overCap(l));
                 },
 
                 // ---------------------------------------------- customers
@@ -887,14 +976,7 @@
                     const payload = {
                         idempotency_key: this.idempotencyKey,
                         customer_id: this.customerId || null,
-                        lines: this.cart.map(l => ({
-                            product_id: l.product_id,
-                            variant_id: l.variant_id,
-                            quantity: l.quantity,
-                            unit_price: l.unit_price,
-                            discount_amount: l.discount_amount || 0,
-                            tax_rate: l.tax_rate || 0,
-                        })),
+                        lines: this.payloadLines(),
                         payments: this.tenders.filter(t => t.amount > 0),
                     };
 
@@ -1009,14 +1091,7 @@
                             headers: this.headers(),
                             body: JSON.stringify({
                                 customer_id: this.customerId || null,
-                                lines: this.cart.map(l => ({
-                                    product_id: l.product_id,
-                                    variant_id: l.variant_id,
-                                    quantity: l.quantity,
-                                    unit_price: l.unit_price,
-                                    discount_amount: l.discount_amount || 0,
-                                    tax_rate: l.tax_rate || 0,
-                                })),
+                                lines: this.payloadLines(),
                             }),
                         });
                         const data = await res.json();
@@ -1085,6 +1160,8 @@
                 },
 
                 focusDiscount() {
+                    const bill = this.$el.querySelector('#bill-discount');
+                    if (bill && bill.offsetParent !== null) { bill.focus(); bill.select(); return; }
                     const inputs = this.$el.querySelectorAll('input[title="Discount"]');
                     inputs[inputs.length - 1]?.focus();
                 },

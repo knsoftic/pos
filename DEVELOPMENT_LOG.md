@@ -60,6 +60,14 @@
 
 > Naya kaam upar add karo (newest first). Har entry mein: **date**, **kya hua**, **kya next hai**.
 
+### 2026-12-29 — Bill discount ✅ (% ya Rs, Pay se pehle)
+
+- POS ke totals ke upar **Bill discount**: `%` ya `Rs` chuno, raqam likho. F9 ab pehle isi dabbe par jata hai (cart khali na ho to).
+- % = line discounts ke baad bachi raqam ka %; Rs = flat, bachi raqam se zyada nahi.
+- Browser mein hi lines par **tanasub se baant** kar har line ke `discount_amount` mein jod diya jata hai (paisa ka farq sab se badi line par), is liye server, tax, returns, receipt, hold, offline queue sab pehle jaise chalte hain — server mein koi tabdeeli nahi.
+- Cashier ki discount limit (#141) har line par lagti hai, to bill ka 20% bhi 10% wale cashier se 422 deta hai; till par laal likha aata hai.
+- Sirf `pos.discount` wale ko dabba dikhta hai. Tests: `PosScreenTest` +3. Local par: 390 par 10% → 351, Rs 50 → 340 (19.23 + 30.77), receipt "Discount −50".
+
 ### 2026-12-29 — Business delete ✅ (Archive → Restore, ya Archive → Delete permanently)
 
 **Kya hua:**

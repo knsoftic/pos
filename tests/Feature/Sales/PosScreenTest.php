@@ -342,6 +342,73 @@ class PosScreenTest extends TestCase
             ->assertOk();
     }
 
+    public function test_the_bill_discount_is_offered_only_to_people_who_may_discount(): void
+    {
+        $this->setUpBusiness();
+
+        $this->actingAs($this->owner)
+            ->get(route('app.pos.index'))
+            ->assertOk()
+            ->assertSee('Bill discount')
+            ->assertSee('id="bill-discount"', false);
+
+        $cashier = $this->userWith([PermissionRegistry::POS_OPERATE]);
+
+        $this->actingAs($cashier)
+            ->get(route('app.pos.index'))
+            ->assertOk()
+            ->assertDontSee('id="bill-discount"', false);
+    }
+
+    public function test_a_bill_discount_spread_over_the_lines_adds_up_to_the_bill(): void
+    {
+        $this->setUpBusiness();
+        $cola = $this->stocked(price: 75);
+        $milk = $this->stocked(price: 240);
+
+        // Rs 50 off a Rs 390 bill, spread the way the till spreads it.
+        $this->actingAs($this->owner)
+            ->postJson(route('app.pos.checkout'), [
+                'lines' => [
+                    ['product_id' => $cola->id, 'quantity' => 2, 'unit_price' => 75, 'discount_amount' => 19.23],
+                    ['product_id' => $milk->id, 'quantity' => 1, 'unit_price' => 240, 'discount_amount' => 30.77],
+                ],
+                'payments' => [['method' => 'cash', 'amount' => 340]],
+            ])
+            ->assertOk();
+
+        $sale = Sale::query()->latest('id')->firstOrFail();
+
+        $this->assertSame('390.00', (string) $sale->subtotal);
+        $this->assertSame('50.00', (string) $sale->discount_total);
+        $this->assertSame('340.00', (string) $sale->total);
+    }
+
+    public function test_a_bill_discount_over_a_cashiers_limit_needs_a_manager(): void
+    {
+        $this->setUpBusiness();
+        $product = $this->stocked(price: 100);
+
+        $cashier = $this->userWith(
+            [PermissionRegistry::POS_OPERATE, PermissionRegistry::POS_DISCOUNT],
+            ['max_discount_percent' => 10],
+        );
+
+        // 20% on the whole bill lands as 20% on each line.
+        $this->actingAs($cashier)
+            ->postJson(route('app.pos.checkout'), [
+                'lines' => [
+                    ['product_id' => $product->id, 'quantity' => 1, 'unit_price' => 100, 'discount_amount' => 20],
+                    ['product_id' => $product->id, 'quantity' => 2, 'unit_price' => 100, 'discount_amount' => 40],
+                ],
+                'payments' => [['method' => 'cash', 'amount' => 240]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['lines.0.discount_amount', 'lines.1.discount_amount']);
+
+        $this->assertSame(0, Sale::query()->count());
+    }
+
     // ------------------------------------------------------- holds (#20)
 
     public function test_a_cart_can_be_held_resumed_and_discarded(): void
