@@ -104,11 +104,126 @@
         </div>
     </form>
 
+    {{-- ------------------------------------------------------- bulk actions --}}
+    @if ($businesses->count() > 0)
+        <x-bulk-select />
+
+        <div data-bulk-bar class="hidden card mb-4 border-brand-200 p-4 dark:border-brand-500/30">
+            <div class="flex flex-wrap items-center gap-2">
+                <p class="mr-auto text-sm text-slate-700 dark:text-slate-200">
+                    <span class="font-semibold" data-bulk-count>0</span> selected
+                    <button type="button" data-bulk-clear class="ml-2 text-slate-500 hover:underline dark:text-slate-400">Clear</button>
+                </p>
+
+                @if ($filters['archived'])
+                    <form method="POST" action="{{ route('admin.businesses.bulk.restore') }}" data-bulk-form
+                          data-bulk-confirm="Restore :count business(es)?" data-confirm-danger="0"
+                          data-confirm-body="Their people can sign in again, with everything as it was.">
+                        @csrf
+                        <button type="submit" class="btn btn-secondary">
+                            <x-icon name="refresh" class="h-4 w-4" /> Restore
+                        </button>
+                    </form>
+                    {{-- GET: the next page shows what goes and asks for the typed phrase. --}}
+                    <form method="GET" action="{{ route('admin.businesses.bulk.delete') }}" data-bulk-form>
+                        <button type="submit" class="btn btn-danger">
+                            <x-icon name="trash" class="h-4 w-4" /> Delete permanently
+                        </button>
+                    </form>
+                @else
+                    <button type="button" class="btn btn-secondary" data-bulk-toggle="#bulk-edit">
+                        <x-icon name="pencil" class="h-4 w-4" /> Bulk edit
+                    </button>
+                    <form method="POST" action="{{ route('admin.businesses.bulk.status') }}" data-bulk-form
+                          data-bulk-confirm="Activate :count business(es)?" data-confirm-danger="0">
+                        @csrf
+                        <input type="hidden" name="status" value="{{ \App\Models\Business::STATUS_ACTIVE }}">
+                        <button type="submit" class="btn btn-secondary">
+                            <x-icon name="check-circle" class="h-4 w-4" /> Activate
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.businesses.bulk.status') }}" data-bulk-form
+                          data-bulk-confirm="Suspend :count business(es)?"
+                          data-confirm-body="Their people are signed out on their next request and cannot sign in until you activate them.">
+                        @csrf
+                        <input type="hidden" name="status" value="{{ \App\Models\Business::STATUS_SUSPENDED }}">
+                        <button type="submit" class="btn btn-secondary">
+                            <x-icon name="ban" class="h-4 w-4" /> Suspend
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.businesses.bulk.archive') }}" data-bulk-form
+                          data-bulk-confirm="Archive :count business(es)?"
+                          data-confirm-body="Step 1 of deleting. Their people are signed out and cannot sign in until you restore them. Nothing is deleted.">
+                        @csrf
+                        <button type="submit" class="btn btn-danger">
+                            <x-icon name="archive" class="h-4 w-4" /> Archive
+                        </button>
+                    </form>
+                @endif
+            </div>
+
+            @unless ($filters['archived'])
+                <form id="bulk-edit" method="POST" action="{{ route('admin.businesses.bulk.update') }}" data-bulk-form
+                      data-bulk-confirm="Change :count business(es)?" data-confirm-danger="0"
+                      data-confirm-body="Only the fields you filled in change. A plan change carries over the days already paid for."
+                      data-confirm-label="Yes, apply"
+                      class="hidden mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    @csrf
+                    <p class="mb-3 text-sm text-slate-500 dark:text-slate-400">
+                        Fill in only what should change for the <span class="font-semibold" data-bulk-count>0</span> selected. Empty means "keep as is".
+                    </p>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label class="label" for="bulk-status">Account status</label>
+                            <select id="bulk-status" name="status" class="input">
+                                <option value="">Keep as is</option>
+                                <option value="{{ \App\Models\Business::STATUS_ACTIVE }}">Active</option>
+                                <option value="{{ \App\Models\Business::STATUS_SUSPENDED }}">Suspended</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="label" for="bulk-plan">Move to plan</label>
+                            <select id="bulk-plan" name="plan_id" class="input">
+                                <option value="">Keep as is</option>
+                                @foreach ($plans as $plan)
+                                    <option value="{{ $plan->id }}">{{ $plan->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="label" for="bulk-cycle">Billing cycle (with a plan)</label>
+                            <select id="bulk-cycle" name="billing_cycle" class="input">
+                                <option value="">—</option>
+                                @foreach (\App\Enums\BillingCycle::options() as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="label" for="bulk-extend">Extend subscription by (days)</label>
+                            <input id="bulk-extend" name="extend_days" type="number" min="1" max="3650" class="input" placeholder="Keep as is">
+                        </div>
+                    </div>
+                    <div class="mt-4 flex items-center justify-end gap-2">
+                        <button type="button" class="btn btn-ghost" data-bulk-toggle="#bulk-edit">Cancel</button>
+                        <button type="submit" class="btn btn-primary">
+                            <x-icon name="check" class="h-4 w-4" /> Apply to <span data-bulk-count>0</span>
+                        </button>
+                    </div>
+                </form>
+            @endunless
+        </div>
+    @endif
+
     {{-- ---------------------------------------------------------------- list --}}
     <div class="table-wrap">
         <table class="w-full min-w-[860px] text-sm">
             <thead>
                 <tr>
+                    <th class="th w-10">
+                        <input type="checkbox" data-bulk-page aria-label="Select every business on this page"
+                               class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600">
+                    </th>
                     <th class="th text-left">Business</th>
                     <th class="th text-left">Plan</th>
                     <th class="th text-left">Subscription</th>
@@ -124,6 +239,10 @@
                         $status = $subscription?->effectiveStatus();
                     @endphp
                     <tr>
+                        <td class="td w-10">
+                            <input type="checkbox" data-bulk-item value="{{ $business->id }}" aria-label="Select {{ $business->name }}"
+                                   class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600">
+                        </td>
                         <td class="td">
                             @if ($business->trashed())
                                 <span class="font-medium text-slate-900 dark:text-white">{{ $business->name }}</span>
@@ -229,7 +348,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td class="td py-10 text-center" colspan="6">
+                        <td class="td py-10 text-center" colspan="7">
                             <x-icon name="building" class="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
                             <p class="mt-3 font-medium text-slate-700 dark:text-slate-300">No businesses match</p>
                             <p class="mt-1 text-sm text-slate-400">Adjust the filters, or onboard your first tenant.</p>

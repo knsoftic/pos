@@ -183,6 +183,18 @@ class ProductImportService
             ->whereIn('sku', array_filter(array_column($rows, 'sku')))
             ->pluck('id', 'sku');
 
+        /*
+         | A DELETED product still owns its SKU -- old invoices point at it, and
+         | codes are never reused (#198). So "delete them all, fix the sheet,
+         | import it again" used to fail on every single line with "that SKU is
+         | already used". A row whose SKU belongs to a deleted product brings
+         | that product back, with the sheet's values. It is counted as a create
+         | below, because it rejoins the catalogue and the plan quota.
+         */
+        $deletedSkus = Product::onlyTrashed()
+            ->whereIn('sku', array_filter(array_column($rows, 'sku')))
+            ->pluck('id', 'sku');
+
         $creates = 0;
 
         foreach ($rows as $row) {
@@ -232,6 +244,18 @@ class ProductImportService
                     if ($existingId !== null) {
                         $this->products->update(Product::findOrFail($existingId), $attributes);
                         $updated++;
+
+                        continue;
+                    }
+
+                    $deletedId = blank($row['sku'] ?? null) ? null : $deletedSkus->get($row['sku']);
+
+                    if ($deletedId !== null) {
+                        $product = Product::onlyTrashed()->findOrFail($deletedId);
+                        $product->restore();
+                        $this->limits->flush();
+                        $this->products->update($product, $attributes);
+                        $created++;
 
                         continue;
                     }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AnnouncementController;
+use App\Http\Controllers\Admin\BusinessBulkController;
 use App\Http\Controllers\Admin\BusinessController;
 use App\Http\Controllers\Admin\BusinessNoteController;
 use App\Http\Controllers\Admin\BusinessOverrideController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\App\NotificationController;
 use App\Http\Controllers\App\OtherIncomeController;
 use App\Http\Controllers\App\PosController;
 use App\Http\Controllers\App\PosCounterController;
+use App\Http\Controllers\App\ProductBulkController;
 use App\Http\Controllers\App\ProductController;
 use App\Http\Controllers\App\ProductImportController;
 use App\Http\Controllers\App\ProfitLossController;
@@ -253,7 +255,14 @@ Route::middleware('tenant.app')
             Route::post('products', [ProductController::class, 'store'])->name('products.store');
         });
 
+        // Bulk actions on ticked rows, or on everything the list's filters
+        // match. Same authorities as the single actions.
+        Route::post('products/bulk/delete', [ProductBulkController::class, 'delete'])
+            ->middleware('permission:products.delete')->name('products.bulk.delete');
+
         Route::middleware('permission:products.update')->group(function () {
+            Route::post('products/bulk/status', [ProductBulkController::class, 'status'])->name('products.bulk.status');
+            Route::post('products/bulk/update', [ProductBulkController::class, 'update'])->name('products.bulk.update');
             Route::get('products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
             Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
             Route::post('products/{product}/toggle', [ProductController::class, 'toggle'])->name('products.toggle');
@@ -754,6 +763,17 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('plans', PlanController::class)->except(['show']);
 
         // ----------------------------------------------------- businesses (#6)
+        // Bulk actions FIRST: `businesses/bulk/restore` would otherwise be read
+        // as the restore route of a business called "bulk".
+        Route::prefix('businesses/bulk')->name('businesses.bulk.')->controller(BusinessBulkController::class)->group(function () {
+            Route::post('status', 'status')->name('status');
+            Route::post('archive', 'archive')->name('archive');
+            Route::post('update', 'update')->name('update');
+            Route::post('restore', 'restore')->name('restore');
+            Route::get('delete', 'confirmDelete')->name('delete');
+            Route::delete('permanent', 'destroy')->name('destroy');
+        });
+
         Route::prefix('businesses/{business}')->name('businesses.')->group(function () {
             Route::post('suspend', [BusinessController::class, 'suspend'])->name('suspend');
             Route::post('activate', [BusinessController::class, 'activate'])->name('activate');

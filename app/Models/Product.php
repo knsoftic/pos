@@ -126,6 +126,33 @@ class Product extends Model
         });
     }
 
+    /**
+     * The catalogue screen's filters, as one scope.
+     *
+     * ⚠️ ONE DEFINITION ON PURPOSE. "Select all 2,595 matching" on the list
+     * hands these same filters to the bulk actions. If the list and the bulk
+     * action each built their own query, a filter added to one would make
+     * "delete the 40 I can see" delete everything the other one matched.
+     *
+     * @param  array{search?: string, category?: string, brand?: string, type?: string, status?: string}  $filters
+     */
+    public function scopeMatching(Builder $query, array $filters): Builder
+    {
+        $search = trim((string) ($filters['search'] ?? ''));
+        $category = (string) ($filters['category'] ?? '');
+        $brand = (string) ($filters['brand'] ?? '');
+        $type = (string) ($filters['type'] ?? '');
+        $status = (string) ($filters['status'] ?? '');
+
+        return $query
+            ->when($search !== '', fn ($q) => $q->search($search))
+            ->when($category !== '', fn ($q) => $q->where('category_id', (int) $category))
+            ->when($brand !== '', fn ($q) => $q->where('brand_id', (int) $brand))
+            ->when($type !== '', fn ($q) => $q->where('type', $type))
+            ->when($status === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($status === 'inactive', fn ($q) => $q->where('is_active', false));
+    }
+
     // --------------------------------------------------------------- helpers
 
     public function hasVariants(): bool

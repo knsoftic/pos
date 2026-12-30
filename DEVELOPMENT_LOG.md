@@ -60,6 +60,16 @@
 
 > Naya kaam upar add karo (newest first). Har entry mein: **date**, **kya hua**, **kya next hai**.
 
+### 2026-12-30 — Bulk delete & bulk edit ✅ (Products + Admin → Businesses)
+
+- Wajah: pharmacy ki 2,595 dawaon ki import sheet bani; itni products ko ek ek kar ke theek / delete karna namumkin tha.
+- **Products** (`ProductBulkController` + `ProductBulkService`): har row par checkbox, "page ki sab" checkbox, aur jab poora page tick ho to **"Select all N matching"** (list ke filters hi — `Product::scopeMatching()` ab list aur bulk dono ka EK hi filter hai, taake "jo nazar aa rahe hain" aur "jo delete hue" kabhi alag na hon). Bulk bar: **Bulk edit** (category / brand / unit / status / selling price aur cost price: set, +%, −%, +Rs, −Rs / tax % / low-stock alert / track stock — khaali = "keep as is", "— None —" = clear), Activate, Deactivate, **Bulk delete**. Per page 25/50/100/200.
+- Wohi ijazat jo aik product ke liye: delete = `products.delete`, baqi = `products.update`; cost sirf `products.view_cost` wala badal sakta hai. Har product single-path se guzarta hai: `ProductService::delete()`, aur har product ka apna audit entry (purani aur nayi value). Variable product ki qeemat uske variants par lagti hai; service kabhi stock track nahi karti. Doosri dukaan ka id / category kuch nahi karta.
+- **Delete → dobara import:** delete hui product ka SKU mehfooz rehta hai (#198), is liye wohi sheet dobara import karna har line par "SKU already used" deta tha. Ab importer us SKU wali deleted product ko **wapas le aata hai** (restore + sheet ki values), aur quota mein create gina jata hai.
+- **Admin → Businesses** (`BusinessBulkController`): checkbox; live list par Activate, Suspend, **Archive**, aur **Bulk edit** (status, naya plan + cycle — paid din carry over, subscription N din barhana); Archived list par **Restore** aur **Delete permanently**. Do qadam bulk mein bhi qaim: live dukaan bulk delete nahi hoti; delete page har dukaan aur us ki rows dikhata hai, `DELETE N SHOPS` type karna parta hai, aur har dukaan `ShopRemover` se — pehle apni aakhri copy, jis ka backup fail ho woh delete nahi hoti, baqi chalti hain. Bulk routes `{business}` routes se **pehle** (warna `businesses/bulk/restore` "bulk" naam ki dukaan ka restore ban jata).
+- JS: `<x-bulk-select>` — saada JavaScript (Alpine nahi, Livewire 404 wala sabaq), ids checkbox badalte hi har form mein likhe jate hain, submit par nahi (confirm dialog form khud dobara bhejta hai).
+- Tests: `ProductBulkTest` (12), `BusinessBulkTest` (7).
+
 ### 2026-12-29 — "My profile & password" ✅ (tutorial video banate hue mila)
 
 - Part 1 ki video mein bola gaya "naam par click kar ke profile aur password badal sakte hain" — lekin aisa koi safha tha hi nahi: user menu mein sirf "Billing & plan", aik **khaali `href="#"` wala "Settings"** aur "Sign out" thay. Apna password sirf "Forgot password" se badal sakta tha.

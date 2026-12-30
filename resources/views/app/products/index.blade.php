@@ -1,5 +1,19 @@
 <x-layouts.app title="Products">
 
+    @php
+        $canUpdate = auth()->user()->can(\App\Support\PermissionRegistry::PRODUCTS_UPDATE);
+        $canDelete = auth()->user()->can(\App\Support\PermissionRegistry::PRODUCTS_DELETE);
+        $canBulk = ($canUpdate || $canDelete) && $products->total() > 0;
+        $columns = ($canSeeCost ? 8 : 6) + ($canBulk ? 1 : 0);
+        $priceModes = [
+            'set' => 'Set to (Rs)',
+            'increase_percent' => 'Increase by %',
+            'decrease_percent' => 'Decrease by %',
+            'increase_amount' => 'Increase by Rs',
+            'decrease_amount' => 'Decrease by Rs',
+        ];
+    @endphp
+
     <x-flash />
     @include('app.catalog-tabs')
 
@@ -68,10 +82,159 @@
     </div>
 
     <div class="card overflow-hidden">
+        @if ($canBulk)
+            <x-bulk-select />
+
+            {{-- ------------------------------------------------ bulk action bar --}}
+            <div data-bulk-bar data-bulk-total="{{ $products->total() }}"
+                 class="hidden border-b border-brand-100 bg-brand-50/70 px-5 py-3 dark:border-brand-500/20 dark:bg-brand-500/10">
+                <div class="flex flex-wrap items-center gap-2">
+                    <p class="mr-auto text-sm text-slate-700 dark:text-slate-200">
+                        <span class="font-semibold" data-bulk-count>0</span> selected
+                        <button type="button" data-bulk-all
+                                class="hidden ml-2 font-medium text-brand-600 hover:underline dark:text-brand-400">
+                            Select all {{ number_format($products->total()) }} matching
+                        </button>
+                        <button type="button" data-bulk-clear class="ml-2 text-slate-500 hover:underline dark:text-slate-400">Clear</button>
+                    </p>
+
+                    @if ($canUpdate)
+                        <button type="button" class="btn btn-secondary" data-bulk-toggle="#bulk-edit">
+                            <x-icon name="pencil" class="h-4 w-4" /> Bulk edit
+                        </button>
+                        <form method="POST" action="{{ route('app.products.bulk.status') }}" data-bulk-form>
+                            @include('app.products._bulk-context')
+                            <input type="hidden" name="active" value="1">
+                            <button type="submit" class="btn btn-secondary">
+                                <x-icon name="check-circle" class="h-4 w-4" /> Activate
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ route('app.products.bulk.status') }}" data-bulk-form>
+                            @include('app.products._bulk-context')
+                            <input type="hidden" name="active" value="0">
+                            <button type="submit" class="btn btn-secondary">
+                                <x-icon name="ban" class="h-4 w-4" /> Deactivate
+                            </button>
+                        </form>
+                    @endif
+
+                    @if ($canDelete)
+                        <form method="POST" action="{{ route('app.products.bulk.delete') }}" data-bulk-form
+                              data-bulk-confirm="Delete :count product(s)?"
+                              data-confirm-body="They leave the catalogue and the till. Past sales and purchases keep their lines."
+                              data-confirm-label="Yes, delete">
+                            @include('app.products._bulk-context')
+                            <button type="submit" class="btn btn-danger">
+                                <x-icon name="trash" class="h-4 w-4" /> Bulk delete
+                            </button>
+                        </form>
+                    @endif
+                </div>
+
+                @if ($canUpdate)
+                    {{-- ---------------------------------------------- bulk edit --}}
+                    <form id="bulk-edit" method="POST" action="{{ route('app.products.bulk.update') }}" data-bulk-form
+                          data-bulk-confirm="Change :count product(s)?" data-confirm-danger="0"
+                          data-confirm-body="Only the fields you filled in change. Every product keeps a record of its old values."
+                          data-confirm-label="Yes, apply"
+                          class="hidden mt-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                        @include('app.products._bulk-context')
+
+                        <p class="mb-3 text-sm text-slate-500 dark:text-slate-400">
+                            Fill in only what should change for the <span class="font-semibold" data-bulk-count>0</span> selected. Empty means "keep as is".
+                        </p>
+
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            @foreach ([['category_id', 'Category', $categories], ['brand_id', 'Brand', $brands]] as [$field, $label, $options])
+                                <div>
+                                    <label for="bulk-{{ $field }}" class="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $label }}</label>
+                                    <select id="bulk-{{ $field }}" name="{{ $field }}" class="input">
+                                        <option value="">Keep as is</option>
+                                        <option value="none">— None —</option>
+                                        @foreach ($options as $option)
+                                            <option value="{{ $option->id }}">{{ $option->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endforeach
+
+                            <div>
+                                <label for="bulk-unit_id" class="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">Unit</label>
+                                <select id="bulk-unit_id" name="unit_id" class="input">
+                                    <option value="">Keep as is</option>
+                                    <option value="none">— None —</option>
+                                    @foreach ($units as $unit)
+                                        <option value="{{ $unit->id }}">{{ $unit->name }} ({{ $unit->short_name }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="bulk-is_active" class="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">Status</label>
+                                <select id="bulk-is_active" name="is_active" class="input">
+                                    <option value="">Keep as is</option>
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+
+                            @foreach (array_filter(['selling_price' => 'Selling price', 'cost_price' => $canSeeCost ? 'Cost price' : null]) as $field => $label)
+                                <div class="sm:col-span-2">
+                                    <span class="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $label }}</span>
+                                    <div class="flex gap-2">
+                                        <select name="{{ $field }}[mode]" class="input" aria-label="{{ $label }}: how to change">
+                                            <option value="">Keep as is</option>
+                                            @foreach ($priceModes as $mode => $modeLabel)
+                                                <option value="{{ $mode }}">{{ $modeLabel }}</option>
+                                            @endforeach
+                                        </select>
+                                        <input name="{{ $field }}[value]" type="number" step="0.01" min="0" class="input w-32"
+                                               placeholder="Amount" aria-label="{{ $label }}: amount">
+                                    </div>
+                                </div>
+                            @endforeach
+
+                            <div>
+                                <label for="bulk-tax_rate" class="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">Tax rate %</label>
+                                <input id="bulk-tax_rate" name="tax_rate" type="number" step="0.01" min="0" max="100" class="input" placeholder="Keep as is">
+                            </div>
+
+                            <div>
+                                <label for="bulk-alert_quantity" class="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">Low-stock alert at</label>
+                                <input id="bulk-alert_quantity" name="alert_quantity" type="number" step="0.01" min="0" class="input" placeholder="Keep as is">
+                            </div>
+
+                            <div>
+                                <label for="bulk-track_inventory" class="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">Track stock</label>
+                                <select id="bulk-track_inventory" name="track_inventory" class="input">
+                                    <option value="">Keep as is</option>
+                                    <option value="yes">Yes</option>
+                                    <option value="no">No</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 flex items-center justify-end gap-2">
+                            <button type="button" class="btn btn-ghost" data-bulk-toggle="#bulk-edit">Cancel</button>
+                            <button type="submit" class="btn btn-primary">
+                                <x-icon name="check" class="h-4 w-4" /> Apply to <span data-bulk-count>0</span>
+                            </button>
+                        </div>
+                    </form>
+                @endif
+            </div>
+        @endif
+
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-400">
                     <tr class="border-b border-slate-100 dark:border-slate-800">
+                        @if ($canBulk)
+                            <th class="w-10 py-3 pl-5 pr-0">
+                                <input type="checkbox" data-bulk-page aria-label="Select every product on this page"
+                                       class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600">
+                            </th>
+                        @endif
                         <th class="px-5 py-3 font-medium">Product</th>
                         <th class="px-5 py-3 font-medium">Filed under</th>
                         <th class="px-5 py-3 font-medium">Type</th>
@@ -90,6 +253,12 @@
                     @forelse ($products as $product)
                         @php $range = $product->priceRange(); @endphp
                         <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                            @if ($canBulk)
+                                <td class="w-10 py-3 pl-5 pr-0">
+                                    <input type="checkbox" data-bulk-item value="{{ $product->id }}" aria-label="Select {{ $product->name }}"
+                                           class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600">
+                                </td>
+                            @endif
                             <td class="px-5 py-3">
                                 <div class="flex items-center gap-3">
                                     {{-- Thumbnail, or the placeholder every
@@ -196,7 +365,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $canSeeCost ? 8 : 6 }}" class="px-5 py-10 text-center text-slate-400">
+                            <td colspan="{{ $columns }}" class="px-5 py-10 text-center text-slate-400">
                                 @if (array_filter($filters))
                                     Nothing matches those filters.
                                 @else
@@ -209,9 +378,22 @@
             </table>
         </div>
 
-        @if ($products->hasPages())
-            <div class="border-t border-slate-100 px-5 py-3 dark:border-slate-800">
-                {{ $products->links() }}
+        @if ($products->total() > min($pageSizes))
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-slate-800">
+                <div class="min-w-0 flex-1">{{ $products->links() }}</div>
+                {{-- More per page = more ticked in one go. --}}
+                <form method="GET" action="{{ route('app.products.index') }}" class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    @foreach (array_filter($filters) as $key => $value)
+                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                    @endforeach
+                    <label for="per_page">Per page</label>
+                    <select id="per_page" name="per_page" class="input !w-auto !py-1" onchange="this.form.submit()">
+                        @foreach ($pageSizes as $size)
+                            <option value="{{ $size }}" @selected($perPage === $size)>{{ $size }}</option>
+                        @endforeach
+                    </select>
+                    <noscript><button type="submit" class="btn btn-ghost">Show</button></noscript>
+                </form>
             </div>
         @endif
     </div>

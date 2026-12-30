@@ -30,6 +30,9 @@ use Illuminate\View\View;
  */
 class ProductController extends Controller
 {
+    /** Rows per page the list offers. */
+    public const PAGE_SIZES = [25, 50, 100, 200];
+
     public function __construct(
         protected ProductService $products,
         protected FeatureService $features,
@@ -46,24 +49,26 @@ class ProductController extends Controller
             'status' => (string) $request->query('status', ''),
         ];
 
+        // A bigger page makes ticking a screenful at once practical; the list is
+        // still never rendered whole (#97, #167).
+        $perPage = (int) $request->query('per_page', 25);
+        $perPage = in_array($perPage, self::PAGE_SIZES, true) ? $perPage : 25;
+
         $products = Product::query()
             ->with(['category', 'brand', 'unit', 'variants'])
-            ->when($filters['search'] !== '', fn ($q) => $q->search($filters['search']))
-            ->when($filters['category'] !== '', fn ($q) => $q->where('category_id', (int) $filters['category']))
-            ->when($filters['brand'] !== '', fn ($q) => $q->where('brand_id', (int) $filters['brand']))
-            ->when($filters['type'] !== '', fn ($q) => $q->where('type', $filters['type']))
-            ->when($filters['status'] === 'active', fn ($q) => $q->where('is_active', true))
-            ->when($filters['status'] === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->matching($filters)
             ->orderBy('name')
-            // Catalogues get long; never render them whole (#97, #167).
-            ->paginate(25)
+            ->paginate($perPage)
             ->withQueryString();
 
         return view('app.products.index', [
             'products' => $products,
             'filters' => $filters,
+            'perPage' => $perPage,
+            'pageSizes' => self::PAGE_SIZES,
             'categories' => Category::query()->ordered()->get(['id', 'name', 'parent_id']),
             'brands' => Brand::query()->ordered()->get(['id', 'name']),
+            'units' => Unit::query()->active()->ordered()->get(['id', 'name', 'short_name']),
             'meter' => $this->limits->meter(LimitRegistry::PRODUCTS),
             'canSeeCost' => $request->user()->can(PermissionRegistry::PRODUCTS_VIEW_COST),
         ]);
